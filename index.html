@@ -1,0 +1,3308 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Simulador Spark/PySpark</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f1ea; --surface: #fffdf9; --surface2: #efe6d8;
+    --text: #241a12; --dim: #7a6a5c; --border: #e0d2bf;
+    --accent: #d94f10; --on-accent: #ffffff;
+    --ok: #1e7d46; --warn: #b06f00; --err: #b3261e;
+    --code-bg: #1c1410; --code-text: #f3e9dd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14100e; --surface: #1e1917; --surface2: #2a211c;
+      --text: #f5efe9; --dim: #a8978a; --border: #3a2d24;
+      --accent: #e85d1f; --ok: #3fb96b; --warn: #e8a33d; --err: #f08080;
+      --code-bg: #100b09; --code-text: #f3e9dd;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  button { font: inherit; cursor: pointer; min-height: 2.25rem; background: none; border: none; color: inherit; }
+  .mono, textarea.code, pre.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  textarea.code { tab-size: 4; }
+  .wrap { max-width: 72rem; margin: 0 auto; padding: 0 1rem; }
+  header.top {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 95%, transparent);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--border);
+  }
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding-top: .75rem; }
+  .head-title { font-size: .875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head-title .dim, .dim { color: var(--dim); font-weight: 400; }
+  .head-sub { font-size: .75rem; color: var(--dim); margin-top: .125rem; }
+  .head-actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
+  .pill { display: none; align-items: center; gap: .375rem; background: var(--surface2); border-radius: 999px; padding: .25rem .625rem; font-size: .75rem; }
+  .pill .dot { width: .5rem; height: .5rem; border-radius: 999px; background: var(--ok); }
+  @media (min-width: 640px) { .pill { display: flex; } }
+  .btn { border-radius: .5rem; padding: .5rem 1rem; font-size: .875rem; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.small { padding: .375rem .75rem; font-size: .75rem; }
+  .btn.danger { background: var(--err); border-color: var(--err); color: #fff; font-weight: 600; }
+  .btn.ghost-dim { color: var(--dim); }
+  .btn.accent-outline { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+  .xpbar { margin-top: .5rem; height: .5rem; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+  .xpbar > div { height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+  nav.tabs { display: flex; gap: .25rem; margin-top: .5rem; padding-bottom: .5rem; }
+  nav.tabs button { flex: 1; border-radius: .5rem; padding: .5rem; font-size: .875rem; font-weight: 500; color: var(--dim); }
+  nav.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  @media (min-width: 640px) { nav.tabs button { flex: none; padding: .5rem 1rem; } }
+  main { padding-top: 1rem; padding-bottom: 6rem; }
+  .toast {
+    position: fixed; left: 1rem; right: 1rem; z-index: 30; margin: 0 auto; max-width: 28rem;
+    bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: var(--ok); color: #fff; border-radius: .75rem; padding: .75rem 1rem;
+    text-align: center; font-size: .875rem; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,.25);
+  }
+  .save-error { color: var(--err); font-size: .75rem; padding-top: .5rem; }
+  /* tarefas */
+  .tasks-grid { display: grid; gap: 1.5rem; }
+  .task-detail { order: 1; } .task-list { order: 2; }
+  @media (min-width: 1024px) { .tasks-grid { grid-template-columns: minmax(0,5fr) minmax(0,7fr); } .task-list { order: 1; } .task-detail { order: 2; } }
+  @media (min-width: 1024px) { .task-detail article { position: sticky; top: 10rem; } }
+  .track { margin-bottom: 1.25rem; }
+  .track h2 { font-size: 1rem; margin: 0; }
+  .track h2 .count { font-size: .75rem; font-weight: 400; color: var(--dim); }
+  .track p { margin: .125rem 0 .5rem; font-size: .75rem; color: var(--dim); }
+  .track ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .375rem; }
+  .task-btn {
+    display: flex; width: 100%; align-items: center; gap: .625rem; text-align: left;
+    border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 60%, transparent);
+    border-radius: .75rem; padding: .625rem .75rem; font-size: .875rem;
+  }
+  .task-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
+  .check { display: flex; width: 1.25rem; height: 1.25rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; font-size: .75rem; font-weight: 700; border: 1px solid var(--border); color: var(--dim); }
+  .check.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .task-btn .t { flex: 1; min-width: 0; }
+  .task-btn .t.done { color: var(--dim); text-decoration: line-through; }
+  .task-btn .xp { font-size: .75rem; color: var(--dim); flex-shrink: 0; }
+  .card { border: 1px solid var(--border); background: var(--surface); border-radius: 1rem; padding: 1rem; }
+  @media (min-width: 640px) { .card.pad { padding: 1.25rem; } }
+  .all-done { border-color: var(--ok); margin-bottom: 1rem; }
+  .all-done h2 { color: var(--ok); font-size: 1rem; margin: 0; }
+  .all-done p { margin: .25rem 0 0; font-size: .875rem; color: var(--dim); }
+  .kicker { font-size: .75rem; color: var(--accent); margin: 0; }
+  .task-detail h2.title { font-size: 1.25rem; line-height: 1.3; margin: .25rem 0 0; }
+  .scenario { font-size: .875rem; line-height: 1.6; margin: .5rem 0 0; }
+  ol.steps { margin: .75rem 0 0; padding-left: 1.25rem; font-size: .875rem; line-height: 1.6; display: grid; gap: .375rem; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .hint { margin-top: .75rem; background: var(--surface2); border-radius: .75rem; padding: .75rem; font-size: .75rem; line-height: 1.6; white-space: pre-wrap; }
+  details.snippet { margin-top: .75rem; }
+  details.snippet summary { cursor: pointer; font-size: .875rem; font-weight: 500; color: var(--dim); padding: .375rem 0; }
+  pre.code { margin: .5rem 0 0; overflow-x: auto; border-radius: .75rem; background: var(--code-bg); color: var(--code-text); padding: .75rem; font-size: .75rem; line-height: 1.6; }
+  .real { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .75rem; }
+  .real h3 { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 0; }
+  .real p { font-size: .875rem; line-height: 1.6; color: var(--dim); margin: .25rem 0 0; }
+  .link-btn { margin-top: .75rem; padding: .375rem 0; font-size: .875rem; font-weight: 500; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+  /* notebook */
+  .nb-intro { font-size: .75rem; color: var(--dim); margin: 0 0 .75rem; line-height: 1.6; }
+  .cells { display: grid; gap: .75rem; }
+  .cell { border: 1px solid var(--border); background: var(--surface); border-radius: 1rem; overflow: hidden; }
+  .cell-head { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--border); padding: .375rem .75rem; }
+  .cell-head .in { font-size: .75rem; color: var(--dim); }
+  .cell-head .status { font-size: .75rem; font-weight: 500; }
+  .status.ok { color: var(--ok); } .status.err { color: var(--err); }
+  .cell-head .spacer { flex: 1; }
+  textarea.code {
+    width: 100%; resize: vertical; border: none; outline: none; display: block;
+    background: var(--code-bg); color: var(--code-text);
+    padding: .625rem .75rem; font-size: 13px; line-height: 1.6;
+  }
+  .outputs { display: grid; gap: .5rem; padding: .625rem .75rem; }
+  .out-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: .75rem; }
+  table.out { width: 100%; border-collapse: collapse; font-size: .75rem; }
+  table.out th { background: var(--surface2); text-align: left; white-space: nowrap; padding: .375rem .625rem; font-weight: 600; }
+  table.out td { white-space: nowrap; padding: .375rem .625rem; border-top: 1px solid var(--border); }
+  .out-meta { font-size: 11px; color: var(--dim); margin: .25rem 0 0; }
+  .out-warn { border: 1px solid var(--warn); background: var(--surface2); border-radius: .75rem; padding: .5rem .75rem; font-size: .75rem; line-height: 1.6; margin: 0; }
+  .out-error { border: 1px solid var(--err); background: var(--surface2); color: var(--err); border-radius: .75rem; padding: .5rem .75rem; font-size: .75rem; line-height: 1.6; white-space: pre-wrap; margin: 0; }
+  .out-text { white-space: pre-wrap; font-size: .75rem; line-height: 1.6; margin: 0; }
+  .add-cell { margin-top: .75rem; width: 100%; border: 1px dashed var(--border); border-radius: .75rem; padding: .75rem; font-size: .875rem; font-weight: 500; color: var(--dim); background: transparent; }
+  .nb-foot { margin-top: .5rem; text-align: center; font-size: .75rem; color: var(--dim); }
+  /* cluster */
+  .stat-grid { display: grid; gap: .75rem; }
+  @media (min-width: 640px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
+  .stat p.lbl { font-size: .75rem; color: var(--dim); margin: 0; }
+  .stat p.big { font-size: 1.5rem; font-weight: 700; margin: .25rem 0 0; }
+  .stat p.sub { font-size: .75rem; color: var(--dim); margin: 0; }
+  h2.section { font-size: 1rem; margin: 1.5rem 0 .5rem; }
+  .exec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; }
+  @media (min-width: 1024px) { .exec-grid { grid-template-columns: repeat(4, 1fr); } }
+  .exec p.name { font-size: .875rem; font-weight: 600; margin: 0; }
+  .exec p.sub { font-size: .75rem; color: var(--dim); margin: 0; }
+  .meter { margin-top: .5rem; height: .375rem; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+  .meter > div { height: 100%; background: var(--accent); }
+  .exec p.mem { font-size: 11px; color: var(--dim); margin: .25rem 0 0; }
+  .empty { border: 1px dashed var(--border); border-radius: 1rem; padding: 1rem; font-size: .875rem; color: var(--dim); margin: 0; line-height: 1.6; }
+  .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+  .job-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .75rem; row-gap: .25rem; }
+  .job-head .id { font-size: .875rem; font-weight: 600; }
+  .job-head .desc { font-size: .875rem; }
+  .job-head .meta { margin-left: auto; font-size: .75rem; color: var(--dim); }
+  .stages { margin-top: .5rem; display: grid; gap: .375rem; }
+  .stage { display: flex; align-items: center; gap: .5rem; font-size: .75rem; }
+  .stage .sid { width: 3.5rem; flex-shrink: 0; color: var(--dim); }
+  .stage .bar { height: .5rem; flex: 1; min-width: 0; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+  .stage .bar > div { height: 100%; }
+  .stage .bar .shuffle { background: var(--warn); }
+  .stage .bar .plain { background: var(--ok); }
+  .stage .sname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stage .smeta { flex-shrink: 0; color: var(--dim); }
+  .note { margin-top: .75rem; font-size: .75rem; line-height: 1.6; color: var(--dim); }
+  /* dados */
+  .layer { margin-bottom: 1.5rem; }
+  .layer h2 { font-size: 1rem; margin: 0; text-transform: capitalize; }
+  .layer h2 .desc { font-size: .75rem; font-weight: 400; color: var(--dim); text-transform: none; }
+  .table-grid { margin-top: .5rem; display: grid; gap: .75rem; }
+  @media (min-width: 1024px) { .table-grid { grid-template-columns: repeat(2, 1fr); } }
+  .table-card h3 { font-size: .875rem; margin: 0; display: inline; }
+  .table-card .fmt { font-size: 11px; color: var(--dim); margin-left: .5rem; }
+  .table-card .meta { font-size: .75rem; color: var(--dim); margin: .25rem 0 0; }
+  .chips { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: .375rem; }
+  .chip { background: var(--surface2); border-radius: 999px; padding: .125rem .5rem; font-size: 11px; }
+  .table-open { margin-top: .5rem; display: grid; gap: .75rem; }
+  .table-open h4 { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 0; }
+  .history { list-style: none; margin: .25rem 0 0; padding: 0; font-size: 11px; color: var(--dim); display: grid; gap: .125rem; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(() => {
+  // workspace/ts-spaces/simulador-spark-pyspark/client/src/data.ts
+  var TRACKS = [
+    { id: "diaria", name: "Rotina diária", desc: "Ler a bronze, conferir schema, filtrar e agregar o movimento do dia." },
+    { id: "semanal", name: "Rotina semanal", desc: "Pedidos do comercial: joins, window functions, limpeza e Spark SQL." },
+    { id: "mensal", name: "Fechamento do mês", desc: "Particionamento, merge incremental, time travel e manutenção Delta." },
+    { id: "incidente", name: "Incidentes", desc: "OOM no collect, skew, small files, shuffle pesado e schema drift." },
+    { id: "projeto", name: "Projetos", desc: "Pipeline bronze → silver → gold, RFM de clientes e streaming." }
+  ];
+  var TASKS = [
+    {
+      id: "d1",
+      track: "diaria",
+      xp: 10,
+      mins: 4,
+      level: "Iniciante",
+      title: "Subir a sessão e ler a bronze",
+      scenario: "São 8h40 e o pipeline da madrugada já pousou as vendas na bronze. Antes de qualquer transformação: crie a SparkSession, leia bronze.vendas e confira o schema que chegou.",
+      steps: ["Execute a célula de setup (imports + SparkSession).", 'Leia a tabela com spark.read.table("bronze.vendas").', "Rode printSchema() e repare nos tipos: o que veio como string e deveria ser número/data?"],
+      hint: 'spark.read.table("bronze.vendas") lê do catálogo. printSchema() mostra a árvore de tipos sem disparar job pesado.',
+      snippet: `vendas = spark.read.table("bronze.vendas")
+vendas.printSchema()`,
+      real: "Bronze é dado cru, do jeito que a origem mandou — tipo errado e tudo. Conferir o schema na entrada é o que separa 'o pipeline quebrou' de 'o pipeline publicou número errado em silêncio'.",
+      needs: ["session", "read:bronze.vendas", "printSchema"]
+    },
+    {
+      id: "d2",
+      track: "diaria",
+      xp: 10,
+      mins: 3,
+      level: "Iniciante",
+      title: "Quantas linhas chegaram? (count + show)",
+      scenario: "O comercial quer saber se o movimento de ontem entrou inteiro. Conte as linhas e mostre uma amostra — sem trazer a tabela toda para o driver.",
+      steps: ["Rode vendas.count() e guarde/imprima o total.", "Rode vendas.show(10) para ver as primeiras linhas.", "Observe no painel Cluster: cada action vira um job com stages e tasks."],
+      hint: "count() e show() são actions: é nelas que o Spark executa de verdade. Transformação sozinha (filter, select) é lazy, só monta o plano.",
+      snippet: `print(vendas.count())
+vendas.show(10)`,
+      real: "Lazy evaluation é O conceito do Spark: você encadeia transformações de graça e só paga quando uma action pede resultado. Quem entende isso para de disparar count() no meio do pipeline à toa.",
+      needs: ["count", "show"]
+    },
+    {
+      id: "d3",
+      track: "diaria",
+      xp: 15,
+      mins: 4,
+      level: "Iniciante",
+      title: "Só venda paga entra no número (filter)",
+      scenario: "A bronze mistura pedido pago, pendente e cancelado. Para o número do dia, só status = 'pago' conta. Filtre e confira quantos sobraram.",
+      steps: ['Filtre com vendas.filter(F.col("status") == "pago").', "Conte o resultado e compare com o total da tarefa anterior.", "Mostre 5 linhas do filtrado."],
+      hint: `filter aceita expressão de coluna ou string SQL: vendas.filter("status = 'pago'") também funciona. Guarde o resultado numa variável nova, DataFrame é imutável.`,
+      snippet: `pagas = vendas.filter(F.col("status") == "pago")
+print(pagas.count())
+pagas.show(5)`,
+      real: "DataFrame imutável: filter devolve um DataFrame novo, o original continua intacto. É o mesmo raciocínio do Pandas encadeado, só que distribuído entre executors.",
+      needs: ["filter:status"]
+    },
+    {
+      id: "d4",
+      track: "diaria",
+      xp: 15,
+      mins: 5,
+      level: "Iniciante",
+      title: "Receita por região (groupBy + agg)",
+      scenario: "A gerência abre o dia com receita por região. Agrupe as vendas pagas por regiao somando valor e contando pedidos, ordenado da maior para a menor.",
+      steps: ["Parta do DataFrame pagas.", 'groupBy("regiao").agg(F.sum("valor").alias("receita"), F.count("*").alias("pedidos")).', "Ordene por receita desc e mostre. Veja o shuffle no Cluster."],
+      hint: "groupBy força shuffle: linhas da mesma região precisam se encontrar no mesmo executor. É a operação cara do Spark — repare no stage novo que aparece.",
+      snippet: `receita_regiao = (pagas.groupBy("regiao")
+    .agg(F.sum("valor").alias("receita"), F.count("*").alias("pedidos"))
+    .orderBy(F.col("receita").desc()))
+receita_regiao.show()`,
+      real: "Toda agregação é um shuffle, e shuffle é rede + disco. Saber onde eles acontecem (groupBy, join, orderBy, distinct) é 80% de performance em Spark.",
+      needs: ["groupBy:regiao", "agg:sum"]
+    },
+    {
+      id: "d5",
+      track: "diaria",
+      xp: 15,
+      mins: 5,
+      level: "Iniciante",
+      title: "Gravar a silver do dia",
+      scenario: "O filtrado de vendas pagas é a base que todo mundo usa. Grave como silver.vendas_pagas em Delta, sobrescrevendo a versão anterior.",
+      steps: ['Use pagas.write.format("delta").mode("overwrite").saveAsTable("silver.vendas_pagas").', "Confira na aba Dados: a tabela nasceu com versão, arquivos e partições.", "Leia de volta com spark.read.table e conte."],
+      hint: "saveAsTable registra no catálogo (silver.vendas_pagas). mode overwrite troca o conteúdo inteiro; append só acrescenta.",
+      snippet: `pagas.write.format("delta").mode("overwrite").saveAsTable("silver.vendas_pagas")
+print(spark.read.table("silver.vendas_pagas").count())`,
+      real: "Bronze guarda o cru, silver guarda o limpo e confiável, gold guarda o agregado pronto pro BI. Essa separação (medallion) é o padrão que você vai ver em Databricks e Fabric.",
+      needs: ["write:silver.vendas_pagas"]
+    },
+    {
+      id: "w1",
+      track: "semanal",
+      xp: 20,
+      mins: 6,
+      level: "Intermediário",
+      title: "Valor total do item (withColumn)",
+      scenario: "A coluna valor é o preço unitário. O comercial quer valor_total = valor × quantidade − desconto, com desconto nulo tratado como zero.",
+      steps: ['Crie a coluna com withColumn("valor_total", ...).', 'Use F.coalesce(F.col("desconto"), F.lit(0)) para o nulo virar zero.', "Selecione pedido_id, valor, quantidade, desconto, valor_total e mostre."],
+      hint: 'Expressão de coluna se escreve como matemática: F.col("valor") * F.col("quantidade") - F.coalesce(...). Nada de loop linha a linha.',
+      snippet: `com_total = pagas.withColumn(
+    "valor_total",
+    F.col("valor") * F.col("quantidade") - F.coalesce(F.col("desconto"), F.lit(0))
+)
+com_total.select("pedido_id", "valor", "quantidade", "desconto", "valor_total").show(10)`,
+      real: "withColumn + expressão vetorizada é o substituto do apply do Pandas. No Spark, UDF Python linha a linha é o último recurso: quebra a otimização do Catalyst e serializa tudo.",
+      needs: ["withColumn:valor_total", "coalesce"]
+    },
+    {
+      id: "w2",
+      track: "semanal",
+      xp: 20,
+      mins: 6,
+      level: "Intermediário",
+      title: "Quem comprou? (join com clientes)",
+      scenario: "Venda sem nome de cliente não vira relatório. Junte as vendas pagas com bronze.clientes pelo cliente_id e traga nome, cidade e segmento.",
+      steps: ["Leia bronze.clientes.", 'Faça join por cliente_id (how="left" para não perder venda).', "Mostre pedido_id, nome, cidade, segmento, valor."],
+      hint: 'pagas.join(clientes, on="cliente_id", how="left"). Left preserva toda venda mesmo se o cliente não estiver no cadastro — e aí nome vem null, o que denuncia cadastro faltando.',
+      snippet: `clientes = spark.read.table("bronze.clientes")
+com_cliente = pagas.join(clientes, on="cliente_id", how="left")
+com_cliente.select("pedido_id", "nome", "cidade", "segmento", "valor").show(10)`,
+      real: "Join é o segundo grande shuffle do Spark. A escolha do how (inner/left) é decisão de negócio: inner some com venda órfã em silêncio, left expõe o problema.",
+      needs: ["join:clientes"]
+    },
+    {
+      id: "w3",
+      track: "semanal",
+      xp: 25,
+      mins: 8,
+      level: "Intermediário",
+      title: "Última compra de cada cliente (window)",
+      scenario: "O CRM quer a compra mais recente de cada cliente. Isso é window function: row_number particionado por cliente, ordenado por data desc, e fica só o rn = 1.",
+      steps: ['Monte a janela: Window.partitionBy("cliente_id").orderBy(F.col("data_venda").desc()).', 'withColumn("rn", F.row_number().over(janela)).', "Filtre rn == 1 e mostre cliente_id, data_venda, valor."],
+      hint: "Window não colapsa linhas como groupBy: cada linha enxerga o grupo dela. row_number + filtro é o padrão 'pegar o mais recente por chave' que aparece em toda entrevista.",
+      snippet: `janela = Window.partitionBy("cliente_id").orderBy(F.col("data_venda").desc())
+ultima = (pagas.withColumn("rn", F.row_number().over(janela))
+    .filter(F.col("rn") == 1))
+ultima.select("cliente_id", "data_venda", "valor").show(10)`,
+      real: "É o mesmo row_number do SQL que você já conhece, com a mesma semântica. Quem domina window em SQL transfere 1:1 para PySpark — a sintaxe muda, o raciocínio não.",
+      needs: ["window:row_number"]
+    },
+    {
+      id: "w4",
+      track: "semanal",
+      xp: 20,
+      mins: 7,
+      level: "Intermediário",
+      title: "Duplicado e nulo na bronze (limpeza)",
+      scenario: "A ingestão reprocessou um arquivo e duplicou pedidos; alguns vieram sem cliente_id. Limpe: remova duplicados por pedido_id e descarte linha sem cliente.",
+      steps: ['Conte a bronze e depois de dropDuplicates(["pedido_id"]).', 'Aplique dropna(subset=["cliente_id"]).', "Compare os três números e mostre uma amostra limpa."],
+      hint: "dropDuplicates com subset mantém uma linha por pedido_id. dropna(subset=[...]) só descarta se aquela coluna for nula — sem subset, qualquer nulo derruba a linha.",
+      snippet: `brutas = spark.read.table("bronze.vendas")
+print(brutas.count())
+limpas = brutas.dropDuplicates(["pedido_id"]).dropna(subset=["cliente_id"])
+print(limpas.count())
+limpas.show(5)`,
+      real: "Duplicado por reprocessamento é o incidente mais comum de pipeline. A defesa é idempotência: rodar de novo não pode dobrar o número. Dedup por chave natural é a primeira linha dessa defesa.",
+      needs: ["dropDuplicates", "dropna"]
+    },
+    {
+      id: "w5",
+      track: "semanal",
+      xp: 20,
+      mins: 6,
+      level: "Intermediário",
+      title: "Faixa de valor (when/otherwise)",
+      scenario: "O comercial segmenta pedido em alto (≥ 500), médio (≥ 150) e baixo. Crie a coluna faixa com when/otherwise e conte pedidos por faixa.",
+      steps: ['withColumn("faixa", F.when(F.col("valor") >= 500, "alto").when(F.col("valor") >= 150, "medio").otherwise("baixo")).', 'groupBy("faixa").count() e mostre.'],
+      hint: "when encadeado é o CASE WHEN do Spark. A ordem importa: a primeira condição verdadeira vence.",
+      snippet: `com_faixa = pagas.withColumn("faixa",
+    F.when(F.col("valor") >= 500, "alto")
+     .when(F.col("valor") >= 150, "medio")
+     .otherwise("baixo"))
+com_faixa.groupBy("faixa").count().show()`,
+      real: "CASE WHEN vira when/otherwise; np.select vira a mesma coisa. Regra de negócio em expressão de coluna roda distribuída e o Catalyst otimiza — UDF com if/else Python, não.",
+      needs: ["when", "withColumn:faixa"]
+    },
+    {
+      id: "w6",
+      track: "semanal",
+      xp: 20,
+      mins: 6,
+      level: "Intermediário",
+      title: "O mesmo, em Spark SQL",
+      scenario: "Parte do time só escreve SQL. Registre as vendas pagas como temp view e responda receita por canal com spark.sql — o plano por baixo é o mesmo.",
+      steps: ['pagas.createOrReplaceTempView("vendas_pagas").', "spark.sql com SELECT canal, SUM(valor) AS receita, COUNT(*) AS pedidos ... GROUP BY canal ORDER BY receita DESC.", "Mostre o resultado."],
+      hint: "Temp view vive só na sessão. DataFrame API e SQL compilam para o mesmo plano físico — escolha pela legibilidade do time, não por performance.",
+      snippet: `pagas.createOrReplaceTempView("vendas_pagas")
+spark.sql("""
+    SELECT canal, SUM(valor) AS receita, COUNT(*) AS pedidos
+    FROM vendas_pagas
+    GROUP BY canal
+    ORDER BY receita DESC
+""").show()`,
+      real: "Em entrevista, mostrar a mesma transformação em DataFrame API e em SQL sinaliza maturidade: você sabe que é o mesmo motor e escolhe a interface pelo contexto.",
+      needs: ["tempView", "sql"]
+    },
+    {
+      id: "m1",
+      track: "mensal",
+      xp: 25,
+      mins: 8,
+      level: "Intermediário",
+      title: "Particionar por ano/mês na escrita",
+      scenario: "A gold de vendas vai ser consultada sempre por mês. Crie colunas ano e mes a partir de data_venda e grave particionado por elas: a leitura futura só abre as pastas do mês pedido.",
+      steps: ['withColumn("ano", F.year("data_venda")).withColumn("mes", F.month("data_venda")).', 'Grave silver.vendas_part com partitionBy("ano", "mes").', "Veja na aba Dados quantos arquivos/partições nasceram."],
+      hint: "partitionBy na escrita vira pasta ano=2026/mes=12 no storage. Partição boa é a que o filtro mais usa e tem cardinalidade baixa — particionar por pedido_id é desastre (small files).",
+      snippet: `particionada = (pagas
+    .withColumn("ano", F.year("data_venda"))
+    .withColumn("mes", F.month("data_venda")))
+particionada.write.format("delta").mode("overwrite") \\
+    .partitionBy("ano", "mes") \\
+    .saveAsTable("silver.vendas_part")`,
+      real: "Partition pruning: filtrar por mês sem ler o resto da tabela. É o mesmo princípio do particionamento que você viu em BigQuery, aplicado a arquivo no lakehouse.",
+      needs: ["write-partitioned:ano,mes"]
+    },
+    {
+      id: "m2",
+      track: "mensal",
+      xp: 30,
+      mins: 9,
+      level: "Avançado",
+      title: "Merge incremental (Delta MERGE)",
+      scenario: "Chegou o lote bronze.vendas_incremental: pedidos novos e correções de pedidos que já estão na silver.vendas_pagas. Aplique MERGE por pedido_id: matched atualiza, não-matched insere.",
+      steps: ["Garanta que silver.vendas_pagas existe (tarefa d5).", "Leia o lote incremental.", 'DeltaTable.forName(...).alias("t").merge(lote.alias("s"), "t.pedido_id = s.pedido_id").whenMatchedUpdateAll().whenNotMatchedInsertAll().execute().', "Conte a silver depois e confira a versão nova na aba Dados."],
+      hint: "MERGE é o upsert do lakehouse: sem ele, incremental vira append duplicado ou overwrite da tabela inteira. A condição é a chave natural do pedido.",
+      snippet: `from delta.tables import DeltaTable
+lote = spark.read.table("bronze.vendas_incremental")
+alvo = DeltaTable.forName(spark, "silver.vendas_pagas")
+(alvo.alias("t")
+    .merge(lote.alias("s"), "t.pedido_id = s.pedido_id")
+    .whenMatchedUpdateAll()
+    .whenNotMatchedInsertAll()
+    .execute())
+print(spark.read.table("silver.vendas_pagas").count())`,
+      real: "Pipeline incremental de verdade é MERGE + chave natural + idempotência. Reprocessar o mesmo lote não pode duplicar nem perder correção — é isso que o MERGE garante.",
+      needs: ["merge:silver.vendas_pagas"]
+    },
+    {
+      id: "m3",
+      track: "mensal",
+      xp: 25,
+      mins: 6,
+      level: "Avançado",
+      title: "Time travel: a tabela como era ontem",
+      scenario: "O financeiro jura que o número mudou depois do merge. Prove: leia a silver.vendas_pagas na versão anterior ao merge e compare a contagem.",
+      steps: ["Veja as versões na aba Dados (histórico da tabela).", 'Leia com option("versionAsOf", 0) — ou a versão anterior à atual.', "Compare count da versão antiga com a atual."],
+      hint: 'spark.read.format("delta").option("versionAsOf", 0).table("silver.vendas_pagas"). Cada escrita Delta é uma versão imutável no log de transações.',
+      snippet: `antes = spark.read.format("delta").option("versionAsOf", 0).table("silver.vendas_pagas")
+agora = spark.read.table("silver.vendas_pagas")
+print(antes.count(), agora.count())`,
+      real: "Time travel é auditoria embutida: reproduzir o número que o dashboard mostrava ontem, desfazer uma carga errada, comparar antes/depois. Sem Delta/Iceberg, isso é backup manual e oração.",
+      needs: ["timeTravel"]
+    },
+    {
+      id: "m4",
+      track: "mensal",
+      xp: 25,
+      mins: 7,
+      level: "Avançado",
+      title: "Manutenção: OPTIMIZE + VACUUM",
+      scenario: "Depois de vários merges, a silver acumulou arquivo pequeno. Rode OPTIMIZE para compactar e VACUUM para limpar versões antigas além da retenção.",
+      steps: ['DeltaTable.forName(spark, "silver.vendas_pagas").optimize().executeCompaction().', "Depois .vacuum(168) — retenção de 7 dias em horas.", "Confira arquivos e versão na aba Dados."],
+      hint: "OPTIMIZE junta small files em arquivos grandes (leitura rápida). VACUUM apaga arquivo de versão velha — rodar com retenção curta demais mata o time travel.",
+      snippet: `from delta.tables import DeltaTable
+dt = DeltaTable.forName(spark, "silver.vendas_pagas")
+dt.optimize().executeCompaction()
+dt.vacuum(168)`,
+      real: "Lakehouse sem manutenção degrada: cada merge gera arquivo novo e a leitura fica lenta. OPTIMIZE/VACUUM agendados são o 'VACUUM ANALYZE' do mundo Delta.",
+      needs: ["optimize", "vacuum"]
+    },
+    {
+      id: "m5",
+      track: "mensal",
+      xp: 25,
+      mins: 7,
+      level: "Avançado",
+      title: "Cache e plano de execução (explain)",
+      scenario: "O fechamento roda três agregações sobre as mesmas vendas pagas. Cacheie o DataFrame para não reler a bronze três vezes e leia o plano físico com explain().",
+      steps: ["pagas_cache = pagas.cache() e force com count().", "Rode explain() numa agregação e identifique Exchange (shuffle) e HashAggregate.", "Veja o Storage no painel Cluster."],
+      hint: "cache() é lazy: só materializa na primeira action. explain() mostra o plano que o Catalyst gerou — Exchange é onde o shuffle acontece.",
+      snippet: `pagas_cache = pagas.cache()
+print(pagas_cache.count())
+pagas_cache.groupBy("canal").agg(F.sum("valor").alias("receita")).explain()`,
+      real: "Cache sem reuso é desperdício de memória de executor; cache com reuso é o maior ganho fácil de um job. Ler explain é como ler o plano de execução do SQL Server: separa quem chuta de quem sabe.",
+      needs: ["cache", "explain"]
+    },
+    {
+      id: "i1",
+      track: "incidente",
+      xp: 25,
+      mins: 6,
+      level: "Intermediário",
+      title: "O collect() que derrubou o driver",
+      scenario: "Alguém rodou vendas.collect() para 'ver os dados' e o driver estourou a memória trazendo a tabela inteira. Reproduza o erro e depois faça do jeito certo: take/show com limite.",
+      steps: ['Rode spark.read.table("bronze.vendas").collect() e leia o aviso de OOM.', "Depois use .take(5) ou .limit(5).show() para inspecionar.", "Compare: collect traz tudo; take traz o que você pediu."],
+      hint: "collect() materializa o DataFrame inteiro na memória do driver. Em produção com bilhões de linhas, é OOM certo. Inspeção é show/take/limit.",
+      snippet: `brutas = spark.read.table("bronze.vendas")
+brutas.collect()
+print(brutas.take(5))`,
+      real: "Driver é um nó só, com memória finita. Toda operação que traz dado para ele (collect, toPandas sem filtro) precisa de justificativa e limite. É o erro nº 1 de quem vem do Pandas.",
+      needs: ["collect", "take"],
+      ordered: [["collect", "take"]]
+    },
+    {
+      id: "i2",
+      track: "incidente",
+      xp: 30,
+      mins: 9,
+      level: "Avançado",
+      title: "Skew: um canal domina o groupBy",
+      scenario: "O groupBy por canal demora porque 'app' concentra a maioria das vendas: um executor recebe quase tudo e os outros ficam ociosos. Espalhe com salting: chave composta canal + salt, agrega parcial e depois soma.",
+      steps: ['Observe a distribuição: groupBy("canal").count() — veja o desequilíbrio.', 'Crie salt = (F.rand(42) * 4).cast("int") e agrupe por canal e salt somando valor.', "Agregue de novo só por canal somando o parcial."],
+      hint: "Salting quebra a chave quente em N subchaves para distribuir entre executors; a segunda agregação junta o resultado. F.rand(seed) com seed fixa mantém reprodutível.",
+      snippet: `print(pagas.groupBy("canal").count().show())
+com_salt = pagas.withColumn("salt", (F.rand(42) * 4).cast("int"))
+parcial = com_salt.groupBy("canal", "salt").agg(F.sum("valor").alias("receita_parcial"))
+parcial.groupBy("canal").agg(F.sum("receita_parcial").alias("receita")).show()`,
+      real: "Skew é o vilão silencioso: o job 'quase termina' e um task roda 20x mais que os outros. Salting, broadcast e AQE (skew join) são as três defesas que entrevista cobra.",
+      needs: ["withColumn:salt", "groupBy:canal,salt"]
+    },
+    {
+      id: "i3",
+      track: "incidente",
+      xp: 25,
+      mins: 7,
+      level: "Intermediário",
+      title: "Small files: 200 partições para pouca linha",
+      scenario: "Um job gravou a gold com repartition(200) e nasceram centenas de arquivinhos — a leitura ficou lenta. Regrave controlando o número de arquivos com coalesce antes de escrever.",
+      steps: ["Veja quantas partições o DataFrame tem: pagas.rdd.getNumPartitions().", "Grave silver.vendas_compacta com coalesce(4) antes do write.", "Confira o número de arquivos na aba Dados."],
+      hint: "coalesce(n) reduz partições sem shuffle completo (junta partições vizinhas). repartition(n) redistribui com shuffle — use para aumentar ou rebalancear.",
+      snippet: `print(pagas.rdd.getNumPartitions())
+pagas.coalesce(4).write.format("delta").mode("overwrite").saveAsTable("silver.vendas_compacta")`,
+      real: "Arquivo pequeno demais paga custo fixo de abertura milhares de vezes; grande demais não paraleliza. A regra prática: arquivos de ~128MB–1GB. coalesce antes de gravar é o ajuste fino.",
+      needs: ["coalesce", "write:silver.vendas_compacta"]
+    },
+    {
+      id: "i4",
+      track: "incidente",
+      xp: 25,
+      mins: 7,
+      level: "Intermediário",
+      title: "Join pesado: broadcast na dimensão",
+      scenario: "O join vendas × produtos está embaralhando a tabela grande inteira para casar com 24 produtos. Force broadcast: a dimensão vai para todos os executors e a fato não se move.",
+      steps: ["Leia bronze.produtos.", "Junte com F.broadcast(produtos) por produto_id.", "Mostre produto, categoria e valor; repare no plano/cluster sem shuffle da fato."],
+      hint: 'pagas.join(F.broadcast(produtos), on="produto_id"). O Spark já faz broadcast automático abaixo do limiar (10MB); forçar é para quando a estimativa erra.',
+      snippet: `produtos = spark.read.table("bronze.produtos")
+com_produto = pagas.join(F.broadcast(produtos), on="produto_id", how="left")
+com_produto.select("pedido_id", "produto", "categoria", "valor").show(10)`,
+      real: "Broadcast join troca shuffle da fato por cópia da dimensão. Dimensão pequena + fato gigante é o caso clássico — e saber quando NÃO cabe (dimensão grande estoura executor) é o outro lado da moeda.",
+      needs: ["broadcastJoin:produtos"]
+    },
+    {
+      id: "i5",
+      track: "incidente",
+      xp: 30,
+      mins: 8,
+      level: "Avançado",
+      title: "Schema drift: valor chegou como texto",
+      scenario: "A origem mudou o layout: em bronze.vendas_novo o valor vem como string com vírgula decimal ('1.299,90') e surgiu uma coluna nova. Normalize com cast explícito antes de agregar.",
+      steps: ["Leia bronze.vendas_novo e rode printSchema().", 'Converta: F.regexp_replace("valor", "\\\\.", "") depois troca vírgula por ponto e cast("double").', "Some o valor convertido para provar que virou número."],
+      hint: 'regexp_replace(col, padrão, troca) limpa o formato BR; cast("double") converte — o que não converter vira null, então confira com count de nulos depois.',
+      snippet: `novo = spark.read.table("bronze.vendas_novo")
+novo.printSchema()
+convertido = novo.withColumn("valor_num",
+    F.regexp_replace(F.regexp_replace(F.col("valor"), "\\\\.", ""), ",", ".").cast("double"))
+convertido.agg(F.sum("valor_num").alias("receita"), F.count("valor_num").alias("validos")).show()`,
+      real: "Schema drift é questão de quando, não de se. Pipeline robusto seleciona colunas explicitamente e faz cast na borda (bronze→silver), em vez de confiar no inferSchema e quebrar no meio do fechamento.",
+      needs: ["read:bronze.vendas_novo", "cast:double"]
+    },
+    {
+      id: "p1",
+      track: "projeto",
+      xp: 35,
+      mins: 12,
+      level: "Avançado",
+      title: "Pipeline bronze → silver completo",
+      scenario: "Monte a silver oficial: dedup por pedido_id, sem cliente nulo, só pagos, data_venda como date, valor_total calculado. Grave silver.vendas e confira schema + contagem.",
+      steps: ["Parta de bronze.vendas.", "dropDuplicates + dropna(cliente_id) + filter status pago.", 'withColumn data_venda = F.to_date("data_venda") e valor_total.', "Grave silver.vendas em Delta e mostre 5 linhas."],
+      hint: "Encadeie tudo numa expressão só — é assim que pipeline de verdade se lê. to_date converte a string ISO da bronze para date de verdade.",
+      snippet: `silver = (spark.read.table("bronze.vendas")
+    .dropDuplicates(["pedido_id"])
+    .dropna(subset=["cliente_id"])
+    .filter(F.col("status") == "pago")
+    .withColumn("data_venda", F.to_date("data_venda"))
+    .withColumn("valor_total", F.col("valor") * F.col("quantidade") - F.coalesce(F.col("desconto"), F.lit(0))))
+silver.write.format("delta").mode("overwrite").saveAsTable("silver.vendas")
+silver.show(5)`,
+      real: "Isso é um job de ETL de verdade em miniatura: limpeza determinística, tipagem na borda, regra de negócio explícita, escrita versionada. É exatamente o que roda no Databricks/Fabric às 2h da manhã.",
+      needs: ["write:silver.vendas", "to_date"]
+    },
+    {
+      id: "p2",
+      track: "projeto",
+      xp: 35,
+      mins: 10,
+      level: "Avançado",
+      title: "Gold: receita por categoria e mês",
+      scenario: "O BI quer a gold pronta: receita e pedidos por categoria de produto e mês, a partir da silver.vendas com join em produtos (broadcast). Grave gold.receita_categoria_mes.",
+      steps: ["Leia silver.vendas e bronze.produtos.", "Join com broadcast por produto_id.", 'Crie mes = F.month("data_venda"), agrupe por categoria e mes.', "Grave gold.receita_categoria_mes e mostre ordenado."],
+      hint: "Gold é agregado com grão definido: uma linha por categoria×mês. Quem consome (Power BI) não deveria precisar agregar fato de novo.",
+      snippet: `silver = spark.read.table("silver.vendas")
+produtos = spark.read.table("bronze.produtos")
+gold = (silver.join(F.broadcast(produtos), on="produto_id", how="left")
+    .withColumn("mes", F.month("data_venda"))
+    .groupBy("categoria", "mes")
+    .agg(F.sum("valor_total").alias("receita"), F.count("*").alias("pedidos"))
+    .orderBy("categoria", "mes"))
+gold.write.format("delta").mode("overwrite").saveAsTable("gold.receita_categoria_mes")
+gold.show()`,
+      real: "Modelagem gold é onde seu lado BI encontra a engenharia: grão certo, métrica definida uma vez, tabela pequena e rápida para o Power BI importar ou consultar via DirectQuery.",
+      needs: ["write:gold.receita_categoria_mes"]
+    },
+    {
+      id: "p3",
+      track: "projeto",
+      xp: 35,
+      mins: 11,
+      level: "Avançado",
+      title: "RFM de clientes",
+      scenario: "Marketing quer segmentar cliente por recência (dias desde a última compra), frequência (nº de pedidos) e valor (receita total). Calcule os três a partir da silver.vendas.",
+      steps: ["Agrupe por cliente_id: F.max(data_venda), F.count(*), F.sum(valor_total).", "Recência = F.datediff(F.current_date(), ultima_compra).", "Ordene por valor desc e mostre o top 10."],
+      hint: "datediff(fim, inicio) devolve dias. current_date() é a data do job — em produção, parametrize a data de referência para o resultado ser reproduzível.",
+      snippet: `silver = spark.read.table("silver.vendas")
+rfm = (silver.groupBy("cliente_id")
+    .agg(F.max("data_venda").alias("ultima_compra"),
+         F.count("*").alias("frequencia"),
+         F.sum("valor_total").alias("valor"))
+    .withColumn("recencia_dias", F.datediff(F.current_date(), F.col("ultima_compra")))
+    .orderBy(F.col("valor").desc()))
+rfm.show(10)`,
+      real: "RFM é o clássico que une SQL, Spark e negócio numa pergunta só. A mesma agregação que você faria no Power BI com DAX, aqui vira tabela gold reutilizável por qualquer ferramenta.",
+      needs: ["datediff", "groupBy:cliente_id"]
+    },
+    {
+      id: "p4",
+      track: "projeto",
+      xp: 30,
+      mins: 9,
+      level: "Avançado",
+      title: "Streaming: eventos do app em tempo real",
+      scenario: "O app emite eventos (view, clique, compra) num tópico Kafka. Monte a leitura em streaming, conte eventos por tipo em micro-batch e inicie a query com checkpoint.",
+      steps: ['spark.readStream.format("kafka").option("subscribe", "eventos_app").load().', "Agrupe por evento contando.", 'writeStream.format("console").option("checkpointLocation", "/tmp/checkpoint").start() e veja os micro-batches.'],
+      hint: "Structured Streaming é o mesmo DataFrame API rodando em micro-batches. Checkpoint é o que garante exactly-once ao reiniciar — sem ele, reprocessa ou perde evento.",
+      snippet: `eventos = (spark.readStream.format("kafka")
+    .option("kafka.bootstrap.servers", "kafka:9092")
+    .option("subscribe", "eventos_app")
+    .load())
+contagem = eventos.groupBy("evento").count()
+query = (contagem.writeStream.format("console")
+    .option("checkpointLocation", "/tmp/checkpoint_eventos")
+    .start())`,
+      real: "Batch e streaming com a mesma API é a aposta do Spark: a transformação que você testou no histórico roda igual no fluxo. Watermark e janela de tempo entram quando evento chega atrasado.",
+      needs: ["readStream", "writeStream"]
+    },
+    {
+      id: "p5",
+      track: "projeto",
+      xp: 40,
+      mins: 12,
+      level: "Avançado",
+      title: "Capstone: job de fechamento auditável",
+      scenario: "Feche o ciclo como em produção: leia a silver.vendas, gere a gold de receita por região e mês particionada, rode explain para auditar o plano e confira a contagem final da gold.",
+      steps: ["silver → withColumn ano/mes → groupBy regiao, ano, mes com receita e pedidos.", "explain() antes de gravar: identifique os shuffles.", "Grave gold.receita_regiao_mes particionada por ano/mes.", "Leia a gold de volta e conte as linhas."],
+      hint: "Job auditável = plano conhecido (explain), escrita particionada pela consulta, conferência pós-carga (count). É o checklist que separa script de pipeline.",
+      snippet: `silver = spark.read.table("silver.vendas")
+fechamento = (silver
+    .withColumn("ano", F.year("data_venda"))
+    .withColumn("mes", F.month("data_venda"))
+    .groupBy("regiao", "ano", "mes")
+    .agg(F.sum("valor_total").alias("receita"), F.count("*").alias("pedidos")))
+fechamento.explain()
+fechamento.write.format("delta").mode("overwrite") \\
+    .partitionBy("ano", "mes") \\
+    .saveAsTable("gold.receita_regiao_mes")
+print(spark.read.table("gold.receita_regiao_mes").count())`,
+      real: "Você acabou de fazer o ciclo completo de um engenheiro de dados: ingerir, limpar, modelar, otimizar, auditar e publicar. O resto é escala — e escala é justamente o que o Spark resolve.",
+      needs: ["write:gold.receita_regiao_mes", "explain"]
+    }
+  ];
+  function rng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = s * 1664525 + 1013904223 >>> 0;
+      return s / 4294967296;
+    };
+  }
+  var NOMES = ["Ana Souza", "Bruno Lima", "Carla Mendes", "Diego Rocha", "Elisa Prado", "Felipe Alves", "Gabi Nunes", "Heitor Melo", "Igor Santos", "Julia Freitas", "Kaique Dias", "Lara Pinto", "Marcos Vieira", "Nina Cardoso", "Otavio Ramos", "Paula Teixeira", "Rafael Gomes", "Sara Brito", "Tiago Ferreira", "Vera Lopes"];
+  var CIDADES = [["São Paulo", "SP"], ["Osasco", "SP"], ["Campinas", "SP"], ["Rio de Janeiro", "RJ"], ["Belo Horizonte", "MG"], ["Curitiba", "PR"], ["Salvador", "BA"], ["Recife", "PE"], ["Fortaleza", "CE"], ["Porto Alegre", "RS"]];
+  var REGIOES = ["Sudeste", "Sudeste", "Sudeste", "Sul", "Nordeste", "Centro-Oeste", "Norte"];
+  var PRODUTOS = [
+    ["Tênis Runner", "Esporte", 399.9],
+    ["Camiseta Dry", "Vestuário", 89.9],
+    ["Mochila Urban", "Acessórios", 249.9],
+    ["Fone Bluetooth", "Eletrônicos", 299.9],
+    ["Smartwatch Fit", "Eletrônicos", 899.9],
+    ["Garrafa Térmica", "Esporte", 79.9],
+    ["Jaqueta Corta-Vento", "Vestuário", 329.9],
+    ["Teclado Mecânico", "Eletrônicos", 449.9],
+    ["Mouse Gamer", "Eletrônicos", 199.9],
+    ["Bola Society", "Esporte", 149.9],
+    ["Calça Jeans", "Vestuário", 219.9],
+    ["Óculos de Sol", "Acessórios", 179.9],
+    ["Relógio Clássico", "Acessórios", 599.9],
+    ["Cadeira Gamer", "Casa", 1299.9],
+    ["Luminária LED", "Casa", 129.9],
+    ["Air Fryer 5L", "Casa", 549.9],
+    ["Kit Halteres", "Esporte", 349.9],
+    ["Boné Aba Reta", "Vestuário", 69.9],
+    ["Caixa de Som", "Eletrônicos", 379.9],
+    ["Tapete Yoga", "Esporte", 119.9],
+    ["Panela Antiaderente", "Casa", 189.9],
+    ["Carteira de Couro", "Acessórios", 139.9],
+    ["Bermuda Cargo", "Vestuário", 129.9],
+    ["Webcam Full HD", "Eletrônicos", 259.9]
+  ];
+  function isoDate(y, m, d) {
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  function initialTables() {
+    const r = rng(20261230);
+    const clientes = [];
+    for (let i = 1;i <= 60; i++) {
+      const [cidade, uf] = CIDADES[Math.floor(r() * CIDADES.length)] ?? ["São Paulo", "SP"];
+      clientes.push({
+        cliente_id: i,
+        nome: NOMES[Math.floor(r() * NOMES.length)] ?? "Cliente",
+        cidade,
+        uf,
+        segmento: r() < 0.3 ? "premium" : r() < 0.6 ? "regular" : "novo",
+        cadastro: isoDate(2025 + Math.floor(r() * 2), 1 + Math.floor(r() * 12), 1 + Math.floor(r() * 28))
+      });
+    }
+    const produtos = PRODUTOS.map(([produto, categoria, preco], i) => ({
+      produto_id: i + 1,
+      produto,
+      categoria,
+      preco
+    }));
+    const vendas = [];
+    let pedido = 1000;
+    for (let i = 0;i < 232; i++) {
+      pedido += 1 + Math.floor(r() * 3);
+      const prod = PRODUTOS[Math.floor(r() * PRODUTOS.length)] ?? PRODUTOS[0];
+      const mes = r() < 0.45 ? 11 : 12;
+      const statusRoll = r();
+      vendas.push({
+        pedido_id: pedido,
+        cliente_id: r() < 0.03 ? null : 1 + Math.floor(r() * 60),
+        produto_id: 1 + Math.floor(r() * PRODUTOS.length),
+        data_venda: isoDate(2026, mes, 1 + Math.floor(r() * 28)),
+        quantidade: 1 + Math.floor(r() * 3),
+        valor: Math.round(prod[2] * (0.9 + r() * 0.2) * 100) / 100,
+        desconto: r() < 0.35 ? null : Math.round(r() * 60 * 100) / 100,
+        status: statusRoll < 0.78 ? "pago" : statusRoll < 0.9 ? "pendente" : "cancelado",
+        canal: r() < 0.68 ? "app" : r() < 0.85 ? "site" : "loja",
+        regiao: REGIOES[Math.floor(r() * REGIOES.length)] ?? "Sudeste"
+      });
+    }
+    for (let i = 0;i < 8; i++) {
+      const src = vendas[Math.floor(r() * vendas.length)];
+      if (src)
+        vendas.push({ ...src });
+    }
+    const pagos = vendas.filter((v) => v.status === "pago").slice(0, 6);
+    const incremental = pagos.map((v) => ({ ...v, valor: Math.round(Number(v.valor) * 1.1 * 100) / 100 }));
+    for (let i = 0;i < 10; i++) {
+      pedido += 7;
+      const prod = PRODUTOS[Math.floor(r() * PRODUTOS.length)] ?? PRODUTOS[0];
+      incremental.push({
+        pedido_id: pedido,
+        cliente_id: 1 + Math.floor(r() * 60),
+        produto_id: 1 + Math.floor(r() * PRODUTOS.length),
+        data_venda: isoDate(2026, 12, 20 + Math.floor(r() * 9)),
+        quantidade: 1 + Math.floor(r() * 2),
+        valor: prod[2],
+        desconto: null,
+        status: "pago",
+        canal: "app",
+        regiao: "Sudeste"
+      });
+    }
+    const vendasNovo = vendas.slice(0, 40).map((v) => ({
+      pedido_id: v.pedido_id ?? null,
+      cliente_id: v.cliente_id ?? null,
+      data_venda: v.data_venda ?? null,
+      valor: Number(v.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      status: v.status ?? null,
+      origem: "api_v2"
+    }));
+    const mk = (name, cols, rows, partitions) => ({
+      name,
+      cols,
+      rows,
+      partitions,
+      files: partitions,
+      format: "delta",
+      version: 0,
+      partitionedBy: [],
+      history: [{ version: 0, rows: rows.length, note: "carga inicial da bronze" }]
+    });
+    const vendasCols = [
+      { name: "pedido_id", type: "long" },
+      { name: "cliente_id", type: "long" },
+      { name: "produto_id", type: "long" },
+      { name: "data_venda", type: "string" },
+      { name: "quantidade", type: "long" },
+      { name: "valor", type: "double" },
+      { name: "desconto", type: "double" },
+      { name: "status", type: "string" },
+      { name: "canal", type: "string" },
+      { name: "regiao", type: "string" }
+    ];
+    return {
+      "bronze.vendas": mk("bronze.vendas", vendasCols, vendas, 8),
+      "bronze.clientes": mk("bronze.clientes", [
+        { name: "cliente_id", type: "long" },
+        { name: "nome", type: "string" },
+        { name: "cidade", type: "string" },
+        { name: "uf", type: "string" },
+        { name: "segmento", type: "string" },
+        { name: "cadastro", type: "string" }
+      ], clientes, 2),
+      "bronze.produtos": mk("bronze.produtos", [
+        { name: "produto_id", type: "long" },
+        { name: "produto", type: "string" },
+        { name: "categoria", type: "string" },
+        { name: "preco", type: "double" }
+      ], produtos, 1),
+      "bronze.vendas_incremental": mk("bronze.vendas_incremental", vendasCols, incremental, 1),
+      "bronze.vendas_novo": mk("bronze.vendas_novo", [
+        { name: "pedido_id", type: "long" },
+        { name: "cliente_id", type: "long" },
+        { name: "data_venda", type: "string" },
+        { name: "valor", type: "string" },
+        { name: "status", type: "string" },
+        { name: "origem", type: "string" }
+      ], vendasNovo, 2)
+    };
+  }
+  var SETUP_CELL = `from pyspark.sql import SparkSession, Window
+from pyspark.sql import functions as F
+
+spark = (SparkSession.builder
+    .appName("loja-analytics")
+    .master("local[*]")
+    .config("spark.sql.shuffle.partitions", "8")
+    .getOrCreate())
+
+print(spark.version)`;
+  var WELCOME_CELL = `# Notebook da loja — lakehouse bronze/silver/gold
+# Execute a célula de setup abaixo e siga as tarefas na aba Tarefas.
+# Transformação é lazy: o job só roda numa action (show, count, write).`;
+
+  // workspace/ts-spaces/simulador-spark-pyspark/client/src/engine.ts
+  function newEnv(tables, nextJobId) {
+    return { tables, vars: new Map, tempViews: new Map, events: [], outputs: [], jobs: [], session: false, nextJobId };
+  }
+
+  class SimError extends Error {
+  }
+  function emit(env, ev) {
+    env.events.push(ev);
+  }
+  function out(env, o) {
+    env.outputs.push(o);
+  }
+  function isDF(v) {
+    return typeof v === "object" && v !== null && v.kind === "df";
+  }
+  function isCol(v) {
+    return typeof v === "object" && v !== null && v.kind === "col";
+  }
+  function colRef(name) {
+    return { kind: "col", name, fn: (row) => row[name] ?? null };
+  }
+  function litCol(v) {
+    return { kind: "col", fn: () => v };
+  }
+  function toCol(v) {
+    if (isCol(v))
+      return v;
+    if (typeof v === "string")
+      return colRef(v);
+    if (typeof v === "number" || typeof v === "boolean" || v === null)
+      return litCol(v);
+    throw new SimError(`Não sei converter ${repr(v)} em coluna. Use F.col("nome") ou F.lit(valor).`);
+  }
+  function inferType(v) {
+    if (typeof v === "number")
+      return Number.isInteger(v) ? "long" : "double";
+    if (typeof v === "boolean")
+      return "boolean";
+    return "string";
+  }
+  function cloneDF(df, patch) {
+    return { ...df, cols: df.cols.map((c) => ({ ...c })), plan: [...df.plan], ...patch };
+  }
+  function requireCol(df, name) {
+    if (!df.cols.some((c) => c.name === name)) {
+      throw new SimError(`AnalysisException: coluna '${name}' não existe. Colunas disponíveis: ${df.cols.map((c) => c.name).join(", ")}. Confira o printSchema() — nome de coluna é case-sensitive.`);
+    }
+  }
+  function addJob(env, desc, df) {
+    const stages = [];
+    const kb = Math.max(4, Math.round(df.rows.length * 0.4));
+    stages.push({ name: "Scan / transformações narrow", tasks: df.partitions, shuffleReadKB: 0, shuffleWriteKB: df.shuffles > 0 ? kb : 0 });
+    for (let i = 0;i < df.shuffles; i++) {
+      stages.push({
+        name: i === df.shuffles - 1 ? "Shuffle + agregação/ordenação" : `Shuffle ${i + 1}`,
+        tasks: Math.max(2, Math.min(8, df.partitions)),
+        shuffleReadKB: kb,
+        shuffleWriteKB: i === df.shuffles - 1 ? Math.round(kb / 3) : kb
+      });
+    }
+    const durationMs = Math.min(9000, 280 + df.rows.length * 2 + df.shuffles * 650 + (df.cached ? -150 : 0));
+    env.jobs.push({
+      id: env.nextJobId++,
+      desc,
+      stages,
+      durationMs: Math.max(120, durationMs),
+      status: "succeeded",
+      at: new Date().toLocaleTimeString("pt-BR")
+    });
+    if (df.skewWarning) {
+      out(env, { kind: "warn", text: df.skewWarning });
+    }
+  }
+  function tableToDF(env, name, versionAsOf) {
+    const t = env.tables[name];
+    if (!t) {
+      const avail = Object.keys(env.tables).sort().join(", ");
+      throw new SimError(`AnalysisException: tabela '${name}' não encontrada no catálogo. Disponíveis: ${avail}. Se ela deveria existir, alguma tarefa anterior (escrita na silver/gold) ainda não rodou.`);
+    }
+    let rows = t.rows;
+    if (versionAsOf !== undefined) {
+      emit(env, "timeTravel");
+      if (versionAsOf !== t.version) {
+        const snap = t.snapshots?.[versionAsOf];
+        if (!snap) {
+          throw new SimError(`Delta: versão ${versionAsOf} de ${name} não está mais disponível (versão atual: ${t.version}). VACUUM pode ter limpado, ou a versão nunca existiu.`);
+        }
+        rows = snap;
+      }
+    }
+    emit(env, `read:${name}`);
+    return {
+      kind: "df",
+      cols: t.cols.map((c) => ({ ...c })),
+      rows: rows.map((r) => ({ ...r })),
+      partitions: t.partitions,
+      cached: false,
+      plan: [`FileScan delta ${name}${versionAsOf !== undefined ? ` (versionAsOf=${versionAsOf})` : ""}`],
+      shuffles: 0,
+      source: name
+    };
+  }
+  function resolveTableName(raw) {
+    const clean = raw.replace(/^dbfs:\//, "").replace(/^\//, "");
+    const parts = clean.split("/").filter(Boolean);
+    if (parts.length >= 2) {
+      const layer = parts[parts.length - 2] ?? "";
+      const table = (parts[parts.length - 1] ?? "").replace(/\.(parquet|delta|csv|json)$/, "");
+      if (["bronze", "silver", "gold"].includes(layer))
+        return `${layer}.${table}`;
+    }
+    return clean.replace(/\.(parquet|delta|csv|json)$/, "");
+  }
+  function writeTable(env, df, rawName, mode, partitionedBy, format) {
+    const name = resolveTableName(rawName);
+    const existing = env.tables[name];
+    if (existing && mode === "errorifexists") {
+      throw new SimError(`AnalysisException: tabela ${name} já existe e o mode é errorIfExists. Use mode("overwrite") ou mode("append").`);
+    }
+    if (existing && mode === "ignore") {
+      out(env, { kind: "text", text: `${name} já existe e mode=ignore: nada foi gravado.` });
+      return;
+    }
+    for (const p of partitionedBy)
+      requireCol(df, p);
+    let rows = df.rows.map((r) => ({ ...r }));
+    if (existing && mode === "append")
+      rows = [...existing.rows.map((r) => ({ ...r })), ...rows];
+    let files;
+    if (partitionedBy.length > 0) {
+      const combos = new Set(rows.map((r) => partitionedBy.map((p) => String(r[p])).join("|")));
+      files = Math.max(1, combos.size * Math.max(1, Math.round((df.coalesced ?? df.partitions) / 4)));
+    } else {
+      files = Math.max(1, df.coalesced ?? df.partitions);
+    }
+    const snapshots = { ...existing?.snapshots ?? {} };
+    if (existing)
+      snapshots[existing.version] = existing.rows.map((r) => ({ ...r }));
+    const version = existing ? existing.version + 1 : 0;
+    env.tables[name] = {
+      name,
+      cols: df.cols.map((c) => ({ ...c })),
+      rows,
+      partitions: Math.max(1, df.coalesced ?? df.partitions),
+      files,
+      format,
+      version,
+      partitionedBy,
+      history: [...existing?.history ?? [], { version, rows: rows.length, note: `write mode=${mode}${partitionedBy.length ? ` partitionBy(${partitionedBy.join(", ")})` : ""}` }],
+      snapshots
+    };
+    emit(env, `write:${name}`);
+    if (partitionedBy.length > 0)
+      emit(env, `write-partitioned:${partitionedBy.join(",")}`);
+    addJob(env, `write ${name} (${mode})`, df);
+    out(env, {
+      kind: "text",
+      text: `Gravado: ${name} · ${rows.length} linhas · ${files} arquivo(s)${partitionedBy.length ? ` · particionado por ${partitionedBy.join(", ")}` : ""} · versão Delta ${version}`
+    });
+  }
+  function aggValue(func, rows, arg, argExpr) {
+    const vals = rows.map((r) => argExpr?.fn ? argExpr.fn(r) : arg && arg !== "*" ? r[arg] ?? null : 1).filter((v) => v !== null && v !== undefined);
+    switch (func) {
+      case "count":
+        return arg === "*" || !arg ? rows.length : vals.length;
+      case "countDistinct":
+        return new Set(vals.map(String)).size;
+      case "sum":
+        return Math.round(vals.reduce((a, v) => a + Number(v), 0) * 100) / 100;
+      case "avg":
+        return vals.length ? Math.round(vals.reduce((a, v) => a + Number(v), 0) / vals.length * 100) / 100 : null;
+      case "max":
+        return vals.length ? vals.reduce((a, v) => String(v) > String(a) ? v : a) : null;
+      case "min":
+        return vals.length ? vals.reduce((a, v) => String(v) < String(a) ? v : a) : null;
+      default:
+        throw new SimError(`Função de agregação não suportada no simulador: ${func}`);
+    }
+  }
+  function groupAgg(env, df, keys, exprs) {
+    for (const k of keys)
+      requireCol(df, k);
+    const groups = new Map;
+    const order = [];
+    for (const row of df.rows) {
+      const key = keys.map((k) => String(row[k] ?? "∅")).join("\x01");
+      if (!groups.has(key)) {
+        groups.set(key, []);
+        order.push(key);
+      }
+      groups.get(key).push(row);
+    }
+    const outCols = keys.map((k) => df.cols.find((c) => c.name === k) ?? { name: k, type: "string" });
+    const aggCols = exprs.map((e) => {
+      if (!e.agg)
+        throw new SimError('agg() espera funções de agregação: F.sum(...), F.count(...), F.avg(...) com .alias("nome").');
+      const name = e.name ?? `${e.agg.func}(${e.agg.arg ?? ""})`;
+      outCols.push({ name, type: e.agg.func === "count" || e.agg.func === "countDistinct" ? "long" : "double" });
+      return { name, expr: e };
+    });
+    const rows = order.map((key) => {
+      const grows = groups.get(key);
+      const first = grows[0];
+      const row = {};
+      for (const k of keys)
+        row[k] = first[k] ?? null;
+      for (const ac of aggCols)
+        row[ac.name] = aggValue(ac.expr.agg.func, grows, ac.expr.agg.arg, ac.expr.agg.argExpr);
+      return row;
+    });
+    emit(env, `groupBy:${keys.join(",")}`);
+    for (const e of exprs)
+      if (e.agg)
+        emit(env, `agg:${e.agg.func}`);
+    let skewWarning;
+    if (keys.length === 1 && df.rows.length > 0) {
+      const biggest = Math.max(...[...groups.values()].map((g) => g.length));
+      const share = biggest / df.rows.length;
+      if (share > 0.5 && groups.size > 1) {
+        const hotKey = order.find((k) => groups.get(k).length === biggest);
+        skewWarning = `Skew detectado: a chave '${hotKey}' concentra ${Math.round(share * 100)}% das linhas do groupBy(${keys[0]}). Um executor recebe quase tudo — considere salting ou broadcast.`;
+      }
+    }
+    return cloneDF(df, {
+      cols: outCols,
+      rows,
+      shuffles: df.shuffles + 1,
+      skewWarning,
+      plan: [...df.plan, `HashAggregate(keys=[${keys.join(", ")}])`, `Exchange hashpartitioning(${keys.join(", ")})`]
+    });
+  }
+  function applyWindow(df, expr) {
+    const spec = expr.windowSpec ?? { kind: "window", partitionBy: [], orderBy: [] };
+    const wf = expr.windowFunc;
+    const result = new Array(df.rows.length).fill(null);
+    const partitions = new Map;
+    df.rows.forEach((row, i) => {
+      const key = spec.partitionBy.map((p) => String(row[p] ?? "∅")).join("\x01");
+      if (!partitions.has(key))
+        partitions.set(key, []);
+      partitions.get(key).push(i);
+    });
+    for (const idxs of partitions.values()) {
+      const sorted = [...idxs].sort((a, b) => {
+        for (const o of spec.orderBy) {
+          const va = df.rows[a][o.col];
+          const vb = df.rows[b][o.col];
+          if (va === vb)
+            continue;
+          if (va === null || va === undefined)
+            return 1;
+          if (vb === null || vb === undefined)
+            return -1;
+          const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va) < String(vb) ? -1 : 1;
+          return o.desc ? -cmp : cmp;
+        }
+        return 0;
+      });
+      sorted.forEach((rowIdx, pos) => {
+        if (wf.func === "row_number")
+          result[rowIdx] = pos + 1;
+        else if (wf.func === "rank" || wf.func === "dense_rank")
+          result[rowIdx] = pos + 1;
+        else if (wf.func === "lag") {
+          const src = sorted[pos - (wf.offset ?? 1)];
+          result[rowIdx] = src !== undefined && wf.arg ? df.rows[src][wf.arg] ?? null : null;
+        } else if (wf.func === "lead") {
+          const src = sorted[pos + (wf.offset ?? 1)];
+          result[rowIdx] = src !== undefined && wf.arg ? df.rows[src][wf.arg] ?? null : null;
+        } else if (wf.func === "sum") {
+          const upto = sorted.slice(0, pos + 1).map((i) => df.rows[i]);
+          result[rowIdx] = aggValue("sum", upto, wf.arg);
+        }
+      });
+    }
+    return result;
+  }
+  function repr(v) {
+    if (v === null || v === undefined)
+      return "None";
+    if (typeof v === "boolean")
+      return v ? "True" : "False";
+    if (typeof v === "string")
+      return v;
+    if (typeof v === "number")
+      return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
+    if (Array.isArray(v)) {
+      const items = v.slice(0, 5).map((x) => typeof x === "object" && x !== null ? `Row(${Object.entries(x).map(([k, val]) => `${k}=${typeof val === "string" ? `'${val}'` : repr(val)}`).join(", ")})` : repr(x));
+      return `[${items.join(", ")}${v.length > 5 ? `, ... (${v.length} itens)` : ""}]`;
+    }
+    if (isDF(v))
+      return `DataFrame[${v.cols.map((c) => `${c.name}: ${c.type}`).join(", ")}]`;
+    return String(v);
+  }
+  function tokenize(src) {
+    const toks = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+      if (ch === "#") {
+        while (i < src.length && src[i] !== `
+`)
+          i++;
+        continue;
+      }
+      const strMatch = src.slice(i).match(/^([frFR]{0,2})("""|'''|"|')/);
+      if (strMatch) {
+        const quote = strMatch[2];
+        const start = i + strMatch[0].length;
+        const end = src.indexOf(quote, start);
+        if (end === -1)
+          throw new SimError("SyntaxError: string não fechada. Confira as aspas.");
+        let content = src.slice(start, end);
+        if (!strMatch[1].toLowerCase().includes("r")) {
+          content = content.replace(/\\n/g, `
+`).replace(/\\t/g, "\t").replace(/\\\\/g, "\\").replace(/\\'/g, "'").replace(/\\"/g, '"');
+        }
+        toks.push({ t: "str", v: content });
+        i = end + quote.length;
+        continue;
+      }
+      if (/[0-9]/.test(ch) || ch === "." && /[0-9]/.test(src[i + 1] ?? "")) {
+        const m = src.slice(i).match(/^\d*\.?\d+([eE][+-]?\d+)?/);
+        toks.push({ t: "num", v: m[0] });
+        i += m[0].length;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(ch)) {
+        const m = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/)[0];
+        toks.push({ t: "id", v: m });
+        i += m.length;
+        continue;
+      }
+      const three = src.slice(i, i + 3);
+      const two = src.slice(i, i + 2);
+      if (["**=", "//="].includes(three)) {
+        toks.push({ t: "op", v: three });
+        i += 3;
+        continue;
+      }
+      if (["==", "!=", ">=", "<=", "<>", "**", "//", "+=", "-=", "*=", "/="].includes(two)) {
+        toks.push({ t: "op", v: two });
+        i += 2;
+        continue;
+      }
+      if ("+-*/%()[],.=&|~<>:;{}".includes(ch)) {
+        toks.push({ t: "op", v: ch });
+        i++;
+        continue;
+      }
+      throw new SimError(`SyntaxError: caractere inesperado '${ch}'.`);
+    }
+    return toks;
+  }
+
+  class Parser {
+    toks;
+    sqlMode;
+    pos = 0;
+    constructor(toks, sqlMode) {
+      this.toks = toks;
+      this.sqlMode = sqlMode;
+    }
+    peek() {
+      return this.toks[this.pos];
+    }
+    next() {
+      const t = this.toks[this.pos++];
+      if (!t)
+        throw new SimError("SyntaxError: fim inesperado da expressão.");
+      return t;
+    }
+    expect(v) {
+      const t = this.next();
+      if (t.v !== v)
+        throw new SimError(`SyntaxError: esperado '${v}', veio '${t.v}'.`);
+    }
+    atOp(v) {
+      const t = this.peek();
+      return t?.t === "op" && t.v === v;
+    }
+    atId(v) {
+      const t = this.peek();
+      return t?.t === "id" && (this.sqlMode ? t.v.toUpperCase() === v.toUpperCase() : t.v === v);
+    }
+    parseExpr() {
+      return this.parseOr();
+    }
+    parseOr() {
+      let l = this.parseAnd();
+      while (this.atId("or") || this.sqlMode && this.atId("OR")) {
+        this.next();
+        l = { t: "bin", op: "or", l, r: this.parseAnd() };
+      }
+      return l;
+    }
+    parseAnd() {
+      let l = this.parseCmp();
+      while (this.atId("and") || this.sqlMode && this.atId("AND")) {
+        this.next();
+        l = { t: "bin", op: "and", l, r: this.parseCmp() };
+      }
+      return l;
+    }
+    parseCmp() {
+      let l = this.parseBitOr();
+      for (;; ) {
+        const t = this.peek();
+        if (t?.t === "op" && ["==", "!=", ">=", "<=", "<>", ">", "<"].includes(t.v)) {
+          this.next();
+          l = { t: "bin", op: t.v === "<>" ? "!=" : t.v, l, r: this.parseBitOr() };
+        } else if (this.sqlMode && t?.t === "op" && t.v === "=") {
+          this.next();
+          l = { t: "bin", op: "==", l, r: this.parseBitOr() };
+        } else if (this.sqlMode && this.atId("IS")) {
+          this.next();
+          let neg = false;
+          if (this.atId("NOT")) {
+            this.next();
+            neg = true;
+          }
+          this.expectId("NULL");
+          l = { t: "bin", op: neg ? "isnotnull" : "isnull", l, r: { t: "lit", v: null } };
+        } else if (this.sqlMode && this.atId("LIKE")) {
+          this.next();
+          l = { t: "bin", op: "like", l, r: this.parseBitOr() };
+        } else if (this.atId("in")) {
+          this.next();
+          l = { t: "bin", op: "in", l, r: this.parseBitOr() };
+        } else
+          break;
+      }
+      return l;
+    }
+    expectId(v) {
+      const t = this.next();
+      if (t.t !== "id" || t.v.toUpperCase() !== v)
+        throw new SimError(`SyntaxError: esperado ${v}, veio '${t.v}'.`);
+    }
+    parseBitOr() {
+      let l = this.parseBitAnd();
+      while (this.atOp("|")) {
+        this.next();
+        l = { t: "bin", op: "|", l, r: this.parseBitAnd() };
+      }
+      return l;
+    }
+    parseBitAnd() {
+      let l = this.parseAdd();
+      while (this.atOp("&")) {
+        this.next();
+        l = { t: "bin", op: "&", l, r: this.parseAdd() };
+      }
+      return l;
+    }
+    parseAdd() {
+      let l = this.parseMul();
+      while (this.atOp("+") || this.atOp("-")) {
+        const op = this.next().v;
+        l = { t: "bin", op, l, r: this.parseMul() };
+      }
+      return l;
+    }
+    parseMul() {
+      let l = this.parseUnary();
+      while (this.atOp("*") || this.atOp("/") || this.atOp("%") || this.atOp("//") || this.atOp("**")) {
+        const op = this.next().v;
+        l = { t: "bin", op, l, r: this.parseUnary() };
+      }
+      return l;
+    }
+    parseUnary() {
+      if (this.atOp("-") || this.atOp("+") || this.atOp("~")) {
+        const op = this.next().v;
+        return { t: "un", op, x: this.parseUnary() };
+      }
+      if (this.atId("not") || this.sqlMode && this.atId("NOT")) {
+        this.next();
+        return { t: "un", op: "not", x: this.parseUnary() };
+      }
+      return this.parsePostfix();
+    }
+    parsePostfix() {
+      let node = this.parseAtom();
+      for (;; ) {
+        if (this.atOp(".")) {
+          this.next();
+          const name = this.next();
+          if (name.t !== "id")
+            throw new SimError(`SyntaxError: esperado nome de atributo depois de '.', veio '${name.v}'.`);
+          node = { t: "attr", obj: node, name: name.v };
+        } else if (this.atOp("(")) {
+          this.next();
+          const args = [];
+          const kwargs = [];
+          if (!this.atOp(")")) {
+            for (;; ) {
+              const save = this.pos;
+              const maybeKw = this.peek();
+              const after = this.toks[this.pos + 1];
+              if (maybeKw?.t === "id" && after?.t === "op" && after.v === "=") {
+                this.next();
+                this.next();
+                kwargs.push([maybeKw.v, this.parseExpr()]);
+              } else {
+                this.pos = save;
+                args.push(this.parseExpr());
+              }
+              if (this.atOp(",")) {
+                this.next();
+                if (this.atOp(")"))
+                  break;
+                continue;
+              }
+              break;
+            }
+          }
+          this.expect(")");
+          node = { t: "call", fn: node, args, kwargs };
+        } else if (this.atOp("[")) {
+          this.next();
+          const idx = this.parseExpr();
+          this.expect("]");
+          node = { t: "index", obj: node, idx };
+        } else
+          break;
+      }
+      return node;
+    }
+    parseAtom() {
+      const t = this.next();
+      if (t.t === "num")
+        return { t: "lit", v: Number(t.v) };
+      if (t.t === "str")
+        return { t: "lit", v: t.v };
+      if (t.t === "id") {
+        if (t.v === "True" || this.sqlMode && t.v.toUpperCase() === "TRUE")
+          return { t: "lit", v: true };
+        if (t.v === "False" || this.sqlMode && t.v.toUpperCase() === "FALSE")
+          return { t: "lit", v: false };
+        if (t.v === "None" || this.sqlMode && t.v.toUpperCase() === "NULL")
+          return { t: "lit", v: null };
+        return { t: "name", id: t.v };
+      }
+      if (t.v === "(") {
+        if (this.atOp(")")) {
+          this.next();
+          return { t: "list", items: [] };
+        }
+        const first = this.parseExpr();
+        if (this.atOp(",")) {
+          const items = [first];
+          while (this.atOp(",")) {
+            this.next();
+            if (this.atOp(")"))
+              break;
+            items.push(this.parseExpr());
+          }
+          this.expect(")");
+          return { t: "list", items };
+        }
+        this.expect(")");
+        return first;
+      }
+      if (t.v === "[") {
+        const items = [];
+        if (!this.atOp("]")) {
+          for (;; ) {
+            items.push(this.parseExpr());
+            if (this.atOp(",")) {
+              this.next();
+              if (this.atOp("]"))
+                break;
+              continue;
+            }
+            break;
+          }
+        }
+        this.expect("]");
+        return { t: "list", items };
+      }
+      if (t.v === "{") {
+        const pairs = [];
+        if (!this.atOp("}")) {
+          for (;; ) {
+            const k = this.parseExpr();
+            this.expect(":");
+            pairs.push([k, this.parseExpr()]);
+            if (this.atOp(",")) {
+              this.next();
+              continue;
+            }
+            break;
+          }
+        }
+        this.expect("}");
+        return { t: "dict", pairs };
+      }
+      throw new SimError(`SyntaxError: token inesperado '${t.v}'.`);
+    }
+  }
+  function parseExpression(src, sqlMode = false) {
+    const p = new Parser(tokenize(src), sqlMode);
+    const node = p.parseExpr();
+    const rest = p.peek();
+    if (rest)
+      throw new SimError(`SyntaxError: sobrou '${rest.v}' no fim da expressão. Confira parênteses e vírgulas.`);
+    return node;
+  }
+  function evalBin(op, l, r) {
+    if (isCol(l) || isCol(r)) {
+      const lc = isCol(l) ? l : litCol(l);
+      const rc = isCol(r) ? r : litCol(r);
+      const fn = (row) => {
+        const a = lc.fn ? lc.fn(row) : null;
+        const b = rc.fn ? rc.fn(row) : null;
+        return scalarBin(op, a, b);
+      };
+      return { kind: "col", name: lc.name, fn };
+    }
+    return scalarBin(op, l, r);
+  }
+  function scalarBin(op, a, b) {
+    switch (op) {
+      case "isnull":
+        return a === null || a === undefined;
+      case "isnotnull":
+        return a !== null && a !== undefined;
+      case "like": {
+        if (a === null || b === null)
+          return null;
+        const pat = String(b).replace(/%/g, ".*").replace(/_/g, ".");
+        return new RegExp(`^${pat}$`, "i").test(String(a));
+      }
+      case "in":
+        return Array.isArray(b) ? b.includes(a) : false;
+      case "&":
+      case "and":
+        return Boolean(a) && Boolean(b);
+      case "|":
+      case "or":
+        return Boolean(a) || Boolean(b);
+      case "==":
+        return a === b || (a !== null && b !== null && String(a) === String(b) && typeof a !== typeof b ? Number(a) === Number(b) : false);
+      case "!=":
+        return !(a === b);
+      case ">":
+        return a !== null && b !== null && (typeof a === "number" && typeof b === "number" ? a > b : String(a) > String(b));
+      case "<":
+        return a !== null && b !== null && (typeof a === "number" && typeof b === "number" ? a < b : String(a) < String(b));
+      case ">=":
+        return a !== null && b !== null && (typeof a === "number" && typeof b === "number" ? a >= b : String(a) >= String(b));
+      case "<=":
+        return a !== null && b !== null && (typeof a === "number" && typeof b === "number" ? a <= b : String(a) <= String(b));
+      case "+":
+        if (a === null || b === null)
+          return null;
+        if (typeof a === "string" || typeof b === "string")
+          return String(a) + String(b);
+        return Number(a) + Number(b);
+      case "-":
+        return a === null || b === null ? null : Number(a) - Number(b);
+      case "*":
+        return a === null || b === null ? null : Math.round(Number(a) * Number(b) * 100) / 100;
+      case "/":
+        return a === null || b === null || Number(b) === 0 ? null : Number(a) / Number(b);
+      case "//":
+        return a === null || b === null || Number(b) === 0 ? null : Math.floor(Number(a) / Number(b));
+      case "%":
+        return a === null || b === null || Number(b) === 0 ? null : Number(a) % Number(b);
+      case "**":
+        return a === null || b === null ? null : Math.pow(Number(a), Number(b));
+      default:
+        throw new SimError(`Operador não suportado: ${op}`);
+    }
+  }
+  function evalNode(env, node, sqlMode = false) {
+    switch (node.t) {
+      case "lit":
+        return node.v;
+      case "list":
+        return node.items.map((i) => evalNode(env, i, sqlMode));
+      case "dict": {
+        const d = {};
+        for (const [k, v] of node.pairs)
+          d[String(evalNode(env, k, sqlMode))] = evalNode(env, v, sqlMode);
+        return d;
+      }
+      case "name": {
+        if (env.vars.has(node.id))
+          return env.vars.get(node.id);
+        if (node.id === "F")
+          return { kind: "F" };
+        if (node.id === "Window")
+          return { kind: "Window" };
+        if (node.id === "SparkSession")
+          return { kind: "SparkSession" };
+        if (node.id === "DeltaTable")
+          return { kind: "DeltaTable" };
+        if (["col", "lit", "when", "broadcast", "expr"].includes(node.id))
+          return { kind: "func", name: node.id };
+        if (sqlMode)
+          return colRef(node.id);
+        if (node.id === "spark")
+          throw new SimError("NameError: 'spark' não existe ainda. Execute primeiro a célula de setup que cria a SparkSession.");
+        throw new SimError(`NameError: '${node.id}' não está definido. Você executou a célula que cria essa variável? Notebook roda célula a célula, na ordem que você manda.`);
+      }
+      case "un": {
+        const x = evalNode(env, node.x, sqlMode);
+        if (isCol(x)) {
+          const fn = x.fn;
+          return { kind: "col", name: x.name, fn: (row) => {
+            const v = fn ? fn(row) : null;
+            if (node.op === "not" || node.op === "~")
+              return !v;
+            return v === null ? null : node.op === "-" ? -Number(v) : Number(v);
+          } };
+        }
+        if (node.op === "not" || node.op === "~")
+          return !x;
+        return node.op === "-" ? -Number(x) : Number(x);
+      }
+      case "bin":
+        return evalBin(node.op, evalNode(env, node.l, sqlMode), evalNode(env, node.r, sqlMode));
+      case "index": {
+        const obj = evalNode(env, node.obj, sqlMode);
+        const idx = evalNode(env, node.idx, sqlMode);
+        if (isDF(obj) && typeof idx === "string") {
+          requireCol(obj, idx);
+          return colRef(idx);
+        }
+        if (Array.isArray(obj) && typeof idx === "number")
+          return obj[idx] ?? null;
+        if (typeof obj === "object" && obj !== null)
+          return obj[String(idx)] ?? null;
+        throw new SimError("Indexação não suportada aqui.");
+      }
+      case "attr": {
+        const obj = evalNode(env, node.obj, sqlMode);
+        return evalAttr(env, obj, node.name);
+      }
+      case "call": {
+        if (node.fn.t === "name" && ["print", "len", "display", "round", "str", "int", "float"].includes(node.fn.id) && !env.vars.has(node.fn.id)) {
+          const args = node.args.map((a) => evalNode(env, a, sqlMode));
+          return callBuiltin(env, node.fn.id, args);
+        }
+        const fn = evalNode(env, node.fn, sqlMode);
+        const args = node.args.map((a) => evalNode(env, a, sqlMode));
+        const kwargs = {};
+        for (const [k, v] of node.kwargs)
+          kwargs[k] = evalNode(env, v, sqlMode);
+        if (typeof fn === "object" && fn !== null && fn.kind === "bound")
+          return fn.fn(args, kwargs);
+        if (typeof fn === "object" && fn !== null && fn.kind === "func") {
+          return callFFunction(env, fn.name, args, kwargs);
+        }
+        throw new SimError(`'${repr(fn)}' não é chamável. Confira se o nome da função/método está certo.`);
+      }
+    }
+  }
+  function callBuiltin(env, name, args) {
+    switch (name) {
+      case "print":
+        out(env, { kind: "text", text: args.map((a) => repr(a)).join(" ") });
+        return null;
+      case "display": {
+        const df = args[0];
+        if (isDF(df)) {
+          showDF(env, df, 20);
+          return null;
+        }
+        out(env, { kind: "text", text: repr(df) });
+        return null;
+      }
+      case "len":
+        return Array.isArray(args[0]) || typeof args[0] === "string" ? args[0].length : 0;
+      case "round":
+        return Math.round(Number(args[0]) * 100) / 100;
+      case "str":
+        return repr(args[0]);
+      case "int":
+        return Math.trunc(Number(args[0]));
+      case "float":
+        return Number(args[0]);
+      default:
+        return null;
+    }
+  }
+  function showDF(env, df, n) {
+    emit(env, "show");
+    addJob(env, `show (${df.source ?? "DataFrame"})`, df);
+    out(env, {
+      kind: "table",
+      cols: df.cols.map((c) => c.name),
+      rows: df.rows.slice(0, n),
+      totalRows: df.rows.length
+    });
+  }
+  function mapCol(c, f, typeHint) {
+    const inner = c.fn;
+    return { kind: "col", name: c.name, typeHint: typeHint ?? c.typeHint, fn: (row) => f(inner ? inner(row) : null) };
+  }
+  function callFFunction(env, name, args, _kwargs) {
+    const a0 = args[0];
+    switch (name) {
+      case "col":
+        return colRef(String(a0));
+      case "lit":
+        return litCol(a0);
+      case "broadcast": {
+        if (!isDF(a0))
+          throw new SimError("F.broadcast espera um DataFrame (a dimensão pequena).");
+        return cloneDF(a0, { broadcast: true, plan: [...a0.plan, "BroadcastHint"] });
+      }
+      case "expr":
+        return evalNode(env, parseExpression(String(a0), true), true);
+      case "when": {
+        const cond = toCol(a0);
+        const val = args[1];
+        const cases = [{ cond, val }];
+        const build = () => ({
+          kind: "col",
+          fn: (row) => {
+            for (const c of cases) {
+              if (c.cond.fn && c.cond.fn(row))
+                return isCol(c.val) ? c.val.fn ? c.val.fn(row) : null : c.val;
+            }
+            return null;
+          }
+        });
+        const expr = build();
+        expr.__whenCases = cases;
+        emit(env, "when");
+        return expr;
+      }
+      case "coalesce": {
+        emit(env, "coalesce");
+        const cols = args.map(toCol);
+        return { kind: "col", fn: (row) => {
+          for (const c of cols) {
+            const v = c.fn ? c.fn(row) : null;
+            if (v !== null && v !== undefined)
+              return v;
+          }
+          return null;
+        } };
+      }
+      case "sum":
+      case "count":
+      case "avg":
+      case "mean":
+      case "max":
+      case "min":
+      case "countDistinct":
+      case "count_distinct": {
+        const func = name === "mean" ? "avg" : name === "count_distinct" ? "countDistinct" : name;
+        if (typeof a0 === "string")
+          return { kind: "col", agg: { func, arg: a0 } };
+        if (isCol(a0))
+          return { kind: "col", agg: { func, argExpr: a0 } };
+        return { kind: "col", agg: { func, arg: "*" } };
+      }
+      case "row_number":
+      case "rank":
+      case "dense_rank":
+        return { kind: "col", windowFunc: { func: name } };
+      case "lag":
+      case "lead":
+        return { kind: "col", windowFunc: { func: name, arg: typeof a0 === "string" ? a0 : a0?.name, offset: typeof args[1] === "number" ? args[1] : 1 } };
+      case "round": {
+        const places = typeof args[1] === "number" ? args[1] : 0;
+        const f = Math.pow(10, places);
+        return mapCol(toCol(a0), (v) => v === null ? null : Math.round(Number(v) * f) / f, "double");
+      }
+      case "year":
+        return mapCol(toCol(a0), (v) => v === null ? null : Number(String(v).slice(0, 4)), "int");
+      case "month":
+        return mapCol(toCol(a0), (v) => v === null ? null : Number(String(v).slice(5, 7)), "int");
+      case "day":
+      case "dayofmonth":
+        return mapCol(toCol(a0), (v) => v === null ? null : Number(String(v).slice(8, 10)), "int");
+      case "to_date":
+        emit(env, "to_date");
+        return mapCol(toCol(a0), (v) => v === null ? null : String(v).slice(0, 10), "date");
+      case "current_date":
+        return { kind: "col", typeHint: "date", fn: () => new Date().toISOString().slice(0, 10) };
+      case "datediff": {
+        emit(env, "datediff");
+        const end = toCol(a0);
+        const start = toCol(args[1]);
+        return { kind: "col", typeHint: "int", fn: (row) => {
+          const e = end.fn ? end.fn(row) : null;
+          const s = start.fn ? start.fn(row) : null;
+          if (e === null || s === null)
+            return null;
+          return Math.round((Date.parse(String(e)) - Date.parse(String(s))) / 86400000);
+        } };
+      }
+      case "upper":
+        return mapCol(toCol(a0), (v) => v === null ? null : String(v).toUpperCase(), "string");
+      case "lower":
+        return mapCol(toCol(a0), (v) => v === null ? null : String(v).toLowerCase(), "string");
+      case "trim":
+        return mapCol(toCol(a0), (v) => v === null ? null : String(v).trim(), "string");
+      case "length":
+        return mapCol(toCol(a0), (v) => v === null ? null : String(v).length, "int");
+      case "abs":
+        return mapCol(toCol(a0), (v) => v === null ? null : Math.abs(Number(v)));
+      case "floor":
+        return mapCol(toCol(a0), (v) => v === null ? null : Math.floor(Number(v)), "long");
+      case "ceil":
+      case "ceiling":
+        return mapCol(toCol(a0), (v) => v === null ? null : Math.ceil(Number(v)), "long");
+      case "rand": {
+        emit(env, "rand");
+        let s = (typeof a0 === "number" ? a0 : 42) >>> 0 || 1;
+        return { kind: "col", typeHint: "double", fn: () => {
+          s = s * 1664525 + 1013904223 >>> 0;
+          return s / 4294967296;
+        } };
+      }
+      case "regexp_replace": {
+        const pattern = String(args[1]);
+        const replacement = String(args[2] ?? "");
+        let re;
+        try {
+          re = new RegExp(pattern, "g");
+        } catch {
+          throw new SimError(`regexp_replace: padrão inválido '${pattern}'.`);
+        }
+        return mapCol(toCol(a0), (v) => v === null ? null : String(v).replace(re, replacement), "string");
+      }
+      case "concat": {
+        const cols = args.map(toCol);
+        return { kind: "col", typeHint: "string", fn: (row) => cols.map((c) => String(c.fn ? c.fn(row) ?? "" : "")).join("") };
+      }
+      case "desc":
+        return { ...colRef(String(a0)), sortDesc: true };
+      case "asc":
+        return colRef(String(a0));
+      case "monotonically_increasing_id": {
+        let i = 0;
+        return { kind: "col", typeHint: "long", fn: () => i++ };
+      }
+      default:
+        throw new SimError(`F.${name} não está no subconjunto do simulador. Funções disponíveis: col, lit, sum, count, avg, max, min, when, coalesce, year, month, to_date, datediff, round, upper, lower, trim, rand, regexp_replace, broadcast, row_number, rank, lag, lead, expr.`);
+    }
+  }
+  function bound(fn) {
+    return { kind: "bound", fn };
+  }
+  function sortRows(df, specs) {
+    return [...df.rows].sort((ra, rb) => {
+      for (const s of specs) {
+        const va = ra[s.col];
+        const vb = rb[s.col];
+        if (va === vb)
+          continue;
+        if (va === null || va === undefined)
+          return 1;
+        if (vb === null || vb === undefined)
+          return -1;
+        const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va) < String(vb) ? -1 : 1;
+        return s.desc ? -cmp : cmp;
+      }
+      return 0;
+    });
+  }
+  function dfMethod(env, df, name) {
+    switch (name) {
+      case "columns":
+        return df.cols.map((c) => c.name);
+      case "dtypes":
+        return df.cols.map((c) => [c.name, c.type]);
+      case "write":
+        return { kind: "writer", df, format: "parquet", mode: "errorifexists", partitionedBy: [] };
+      case "writeStream":
+        return { kind: "streamWriter", df, format: "console", options: {} };
+      case "rdd":
+        return { kind: "rdd", df };
+      case "filter":
+      case "where":
+        return bound((args) => {
+          const cond = args[0];
+          let expr;
+          if (typeof cond === "string")
+            expr = toCol(evalNode(env, parseExpression(cond, true), true));
+          else
+            expr = toCol(cond);
+          if (expr.name)
+            emit(env, `filter:${expr.name}`);
+          emit(env, "filter");
+          const rows = df.rows.filter((r) => expr.fn && expr.fn(r));
+          return cloneDF(df, { rows, plan: [...df.plan, `Filter(${expr.name ?? "condição"})`] });
+        });
+      case "select":
+        return bound((args) => {
+          const cols = [];
+          const rows = df.rows.map(() => ({}));
+          for (const a of args) {
+            if (typeof a === "string") {
+              if (a === "*") {
+                for (const c of df.cols) {
+                  cols.push({ ...c });
+                  df.rows.forEach((r, i) => {
+                    rows[i][c.name] = r[c.name] ?? null;
+                  });
+                }
+                continue;
+              }
+              requireCol(df, a);
+              cols.push(df.cols.find((c) => c.name === a));
+              df.rows.forEach((r, i) => {
+                rows[i][a] = r[a] ?? null;
+              });
+            } else if (isCol(a)) {
+              const outName = a.name ?? "coluna";
+              if (a.agg || a.windowFunc)
+                throw new SimError("select com agregação/window precisa de contexto: use groupBy().agg() ou withColumn().");
+              cols.push({ name: outName, type: a.typeHint ?? inferType(df.rows[0] && a.fn ? a.fn(df.rows[0]) : null) });
+              df.rows.forEach((r, i) => {
+                rows[i][outName] = a.fn ? a.fn(r) : null;
+              });
+            }
+          }
+          return cloneDF(df, { cols, rows, plan: [...df.plan, `Project(${cols.map((c) => c.name).join(", ")})`] });
+        });
+      case "drop":
+        return bound((args) => {
+          const drop = new Set(args.map(String));
+          const cols = df.cols.filter((c) => !drop.has(c.name));
+          const rows = df.rows.map((r) => {
+            const o = {};
+            for (const c of cols)
+              o[c.name] = r[c.name] ?? null;
+            return o;
+          });
+          return cloneDF(df, { cols, rows });
+        });
+      case "withColumn":
+        return bound((args) => {
+          const colName = String(args[0]);
+          const expr = toCol(args[1]);
+          emit(env, `withColumn:${colName}`);
+          let values;
+          if (expr.windowFunc) {
+            emit(env, `window:${expr.windowFunc.func}`);
+            values = applyWindow(df, expr);
+          } else if (expr.agg && expr.windowSpec) {
+            const wf = { kind: "col", windowFunc: { func: expr.agg.func, arg: expr.agg.arg }, windowSpec: expr.windowSpec };
+            emit(env, `window:${expr.agg.func}`);
+            values = applyWindow(df, wf);
+          } else if (expr.agg) {
+            throw new SimError("Agregação solta em withColumn não funciona: use groupBy().agg() ou F.sum(...).over(Window...).");
+          } else {
+            values = df.rows.map((r) => expr.fn ? expr.fn(r) : null);
+          }
+          const exists = df.cols.some((c) => c.name === colName);
+          const type = expr.typeHint ?? inferType(values.find((v) => v !== null) ?? null);
+          const cols = exists ? df.cols.map((c) => c.name === colName ? { name: colName, type } : c) : [...df.cols, { name: colName, type }];
+          const rows = df.rows.map((r, i) => ({ ...r, [colName]: values[i] ?? null }));
+          return cloneDF(df, { cols, rows, plan: [...df.plan, `Project(+${colName})`] });
+        });
+      case "withColumnRenamed":
+        return bound((args) => {
+          const from = String(args[0]);
+          const to = String(args[1]);
+          requireCol(df, from);
+          const cols = df.cols.map((c) => c.name === from ? { ...c, name: to } : c);
+          const rows = df.rows.map((r) => {
+            const o = {};
+            for (const c of df.cols)
+              o[c.name === from ? to : c.name] = r[c.name] ?? null;
+            return o;
+          });
+          return cloneDF(df, { cols, rows });
+        });
+      case "groupBy":
+      case "groupby":
+        return bound((args) => {
+          const keys = args.flatMap((a) => Array.isArray(a) ? a.map(String) : [isCol(a) ? a.name ?? "" : String(a)]);
+          return { kind: "grouped", df, keys };
+        });
+      case "agg":
+        return bound((args) => groupAgg(env, df, [], args.map(toCol)));
+      case "join":
+        return bound((args, kwargs) => {
+          const other = args[0];
+          if (!isDF(other))
+            throw new SimError("join espera outro DataFrame como primeiro argumento.");
+          const on = args[1] ?? kwargs["on"];
+          const how = String(args[2] ?? kwargs["how"] ?? "inner").toLowerCase();
+          const keys = typeof on === "string" ? [on] : Array.isArray(on) ? on.map(String) : [];
+          if (keys.length === 0)
+            throw new SimError('join no simulador: informe a chave como string ou lista, ex.: join(outro, on="cliente_id", how="left").');
+          for (const k of keys) {
+            requireCol(df, k);
+            requireCol(other, k);
+          }
+          const otherCols = other.cols.filter((c) => !keys.includes(c.name) && !df.cols.some((d) => d.name === c.name));
+          const index = new Map;
+          for (const r of other.rows) {
+            const key = keys.map((k) => String(r[k] ?? "∅")).join("\x01");
+            if (!index.has(key))
+              index.set(key, []);
+            index.get(key).push(r);
+          }
+          const rows = [];
+          for (const r of df.rows) {
+            const key = keys.map((k) => String(r[k] ?? "∅")).join("\x01");
+            const matches = r[keys[0]] === null ? undefined : index.get(key);
+            if (matches && matches.length > 0) {
+              for (const m of matches) {
+                const o = { ...r };
+                for (const c of otherCols)
+                  o[c.name] = m[c.name] ?? null;
+                rows.push(o);
+              }
+            } else if (how === "left" || how === "left_outer" || how === "outer" || how === "full") {
+              const o = { ...r };
+              for (const c of otherCols)
+                o[c.name] = null;
+              rows.push(o);
+            }
+          }
+          const short = (other.source ?? "df").split(".").pop() ?? "df";
+          emit(env, `join:${short}`);
+          if (other.broadcast)
+            emit(env, `broadcastJoin:${short}`);
+          return cloneDF(df, {
+            cols: [...df.cols, ...otherCols],
+            rows,
+            shuffles: df.shuffles + (other.broadcast ? 0 : 1),
+            plan: [...df.plan, `${other.broadcast ? "BroadcastHashJoin" : "SortMergeJoin"}(${keys.join(", ")}, ${how})`]
+          });
+        });
+      case "orderBy":
+      case "sort":
+        return bound((args) => {
+          const specs = args.map((a) => {
+            if (typeof a === "string") {
+              requireCol(df, a);
+              return { col: a, desc: false };
+            }
+            if (isCol(a) && a.name) {
+              requireCol(df, a.name);
+              return { col: a.name, desc: Boolean(a.sortDesc) };
+            }
+            throw new SimError('orderBy aceita nome de coluna ou F.col("x").desc().');
+          });
+          emit(env, "orderBy");
+          return cloneDF(df, { rows: sortRows(df, specs), shuffles: df.shuffles + 1, plan: [...df.plan, `Sort(${specs.map((s) => s.col + (s.desc ? " DESC" : "")).join(", ")})`] });
+        });
+      case "limit":
+        return bound((args) => cloneDF(df, { rows: df.rows.slice(0, Number(args[0])) }));
+      case "distinct":
+        return bound(() => {
+          const seen = new Set;
+          const rows = [];
+          for (const r of df.rows) {
+            const k = JSON.stringify(r);
+            if (!seen.has(k)) {
+              seen.add(k);
+              rows.push(r);
+            }
+          }
+          return cloneDF(df, { rows, shuffles: df.shuffles + 1 });
+        });
+      case "dropDuplicates":
+      case "drop_duplicates":
+        return bound((args) => {
+          const subset = Array.isArray(args[0]) ? args[0].map(String) : df.cols.map((c) => c.name);
+          for (const s of subset)
+            requireCol(df, s);
+          const seen = new Set;
+          const rows = [];
+          for (const r of df.rows) {
+            const k = subset.map((s) => String(r[s] ?? "∅")).join("\x01");
+            if (!seen.has(k)) {
+              seen.add(k);
+              rows.push(r);
+            }
+          }
+          emit(env, "dropDuplicates");
+          return cloneDF(df, { rows, shuffles: df.shuffles + 1, plan: [...df.plan, `Deduplicate(${subset.join(", ")})`] });
+        });
+      case "fillna":
+      case "na":
+        return bound((args, kwargs) => {
+          const value = args[0];
+          const subset = Array.isArray(args[1]) ? args[1].map(String) : Array.isArray(kwargs["subset"]) ? kwargs["subset"].map(String) : null;
+          emit(env, "fillna");
+          const rows = df.rows.map((r) => {
+            const o = { ...r };
+            if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+              for (const [k, v] of Object.entries(value))
+                if (o[k] === null)
+                  o[k] = v;
+            } else {
+              for (const c of df.cols)
+                if ((!subset || subset.includes(c.name)) && o[c.name] === null)
+                  o[c.name] = value;
+            }
+            return o;
+          });
+          return cloneDF(df, { rows });
+        });
+      case "dropna":
+        return bound((args, kwargs) => {
+          const subset = Array.isArray(args[1]) ? args[1].map(String) : Array.isArray(kwargs["subset"]) ? kwargs["subset"].map(String) : null;
+          emit(env, "dropna");
+          const rows = df.rows.filter((r) => {
+            const cols = subset ?? df.cols.map((c) => c.name);
+            return cols.every((c) => r[c] !== null && r[c] !== undefined);
+          });
+          return cloneDF(df, { rows });
+        });
+      case "union":
+      case "unionByName":
+        return bound((args) => {
+          const other = args[0];
+          if (!isDF(other))
+            throw new SimError("union espera outro DataFrame.");
+          const rows = [...df.rows, ...other.rows.map((r) => {
+            const o = {};
+            for (const c of df.cols)
+              o[c.name] = r[c.name] ?? null;
+            return o;
+          })];
+          return cloneDF(df, { rows });
+        });
+      case "repartition":
+        return bound((args) => {
+          const n = typeof args[0] === "number" ? args[0] : 8;
+          emit(env, "repartition");
+          return cloneDF(df, { partitions: n, shuffles: df.shuffles + 1, plan: [...df.plan, `Exchange repartition(${n})`] });
+        });
+      case "coalesce":
+        return bound((args) => {
+          const n = Math.max(1, Number(args[0]) || 1);
+          emit(env, "coalesce");
+          return cloneDF(df, { partitions: Math.min(df.partitions, n), coalesced: n, plan: [...df.plan, `Coalesce(${n})`] });
+        });
+      case "cache":
+      case "persist":
+        return bound(() => {
+          emit(env, "cache");
+          return cloneDF(df, { cached: true, plan: [...df.plan, "InMemoryTableScan (cache)"] });
+        });
+      case "unpersist":
+        return bound(() => cloneDF(df, { cached: false }));
+      case "alias":
+        return bound((args) => cloneDF(df, { aliasName: String(args[0]) }));
+      case "count":
+        return bound(() => {
+          emit(env, "count");
+          addJob(env, `count (${df.source ?? "DataFrame"})`, df);
+          return df.rows.length;
+        });
+      case "show":
+        return bound((args) => {
+          showDF(env, df, typeof args[0] === "number" ? args[0] : 20);
+          return null;
+        });
+      case "printSchema":
+        return bound(() => {
+          emit(env, "printSchema");
+          out(env, { kind: "schema", text: ["root", ...df.cols.map((c) => ` |-- ${c.name}: ${c.type} (nullable = true)`)].join(`
+`) });
+          return null;
+        });
+      case "explain":
+        return bound(() => {
+          emit(env, "explain");
+          const lines = ["== Physical Plan ==", ...[...df.plan].reverse().map((p, i) => `${"   ".repeat(i)}${i === 0 ? "" : "+- "}${p}`)];
+          if (df.shuffles > 0)
+            lines.push("", `Shuffles no plano: ${df.shuffles} (cada Exchange move dado entre executors)`);
+          out(env, { kind: "plan", text: lines.join(`
+`) });
+          return null;
+        });
+      case "collect":
+        return bound(() => {
+          emit(env, "collect");
+          addJob(env, `collect (${df.source ?? "DataFrame"})`, df);
+          if (df.rows.length > 50) {
+            out(env, { kind: "warn", text: `collect() trouxe ${df.rows.length} linhas para a memória do driver. Aqui é simulado e coube; em produção, com milhões/bilhões de linhas, isso é OutOfMemoryError no driver. Para inspecionar, use show(n), take(n) ou limit(n).` });
+          }
+          return df.rows.map((r) => ({ ...r }));
+        });
+      case "take":
+      case "head":
+        return bound((args) => {
+          emit(env, "take");
+          addJob(env, `take (${df.source ?? "DataFrame"})`, df);
+          return df.rows.slice(0, Number(args[0]) || 1).map((r) => ({ ...r }));
+        });
+      case "first":
+        return bound(() => {
+          emit(env, "take");
+          return df.rows[0] ? { ...df.rows[0] } : null;
+        });
+      case "createOrReplaceTempView":
+      case "createTempView":
+        return bound((args) => {
+          env.tempViews.set(String(args[0]), df);
+          emit(env, "tempView");
+          return null;
+        });
+      case "describe":
+      case "summary":
+        return bound(() => {
+          const numeric = df.cols.filter((c) => c.type === "long" || c.type === "double" || c.type === "int");
+          const rows = ["count", "mean", "min", "max"].map((stat) => {
+            const row = { summary: stat };
+            for (const c of numeric) {
+              row[c.name] = stat === "count" ? aggValue("count", df.rows, c.name) : stat === "mean" ? aggValue("avg", df.rows, c.name) : aggValue(stat, df.rows, c.name);
+            }
+            return row;
+          });
+          const summaryDF = cloneDF(df, { cols: [{ name: "summary", type: "string" }, ...numeric], rows });
+          showDF(env, summaryDF, 10);
+          return summaryDF;
+        });
+      default:
+        throw new SimError(`DataFrame.${name} não está no subconjunto do simulador. Métodos disponíveis: filter, select, drop, withColumn, withColumnRenamed, groupBy, agg, join, orderBy, limit, distinct, dropDuplicates, fillna, dropna, union, repartition, coalesce, cache, count, show, printSchema, explain, collect, take, write, createOrReplaceTempView.`);
+    }
+  }
+  function colMethod(env, col, name) {
+    switch (name) {
+      case "alias":
+        return bound((args) => ({ ...col, name: String(args[0]) }));
+      case "cast":
+        return bound((args) => {
+          const type = String(args[0]).toLowerCase();
+          emit(env, `cast:${type}`);
+          const inner = col.fn;
+          return { ...col, typeHint: type, fn: (row) => {
+            const v = inner ? inner(row) : null;
+            if (v === null || v === undefined)
+              return null;
+            if (type === "double" || type === "float" || type === "decimal") {
+              const n = Number(v);
+              return Number.isNaN(n) ? null : n;
+            }
+            if (type === "long" || type === "int" || type === "integer") {
+              const n = Number(v);
+              return Number.isNaN(n) ? null : Math.trunc(n);
+            }
+            if (type === "string")
+              return String(v);
+            if (type === "date")
+              return String(v).slice(0, 10);
+            return v;
+          } };
+        });
+      case "desc":
+        return bound(() => ({ ...col, sortDesc: true }));
+      case "asc":
+        return bound(() => ({ ...col, sortDesc: false }));
+      case "isNull":
+        return bound(() => mapCol(col, (v) => v === null || v === undefined, "boolean"));
+      case "isNotNull":
+        return bound(() => mapCol(col, (v) => v !== null && v !== undefined, "boolean"));
+      case "isin":
+        return bound((args) => {
+          const vals = (Array.isArray(args[0]) ? args[0] : args).map(String);
+          return mapCol(col, (v) => v !== null && vals.includes(String(v)), "boolean");
+        });
+      case "like":
+        return bound((args) => {
+          const pat = String(args[0]).replace(/%/g, ".*").replace(/_/g, ".");
+          const re = new RegExp(`^${pat}$`, "i");
+          return mapCol(col, (v) => v !== null && re.test(String(v)), "boolean");
+        });
+      case "over":
+        return bound((args) => {
+          const spec = args[0];
+          if (col.windowFunc)
+            emit(env, `window:${col.windowFunc.func}`);
+          return { ...col, windowSpec: spec };
+        });
+      case "when":
+        return bound((args) => {
+          const cases = col.__whenCases;
+          if (!cases)
+            throw new SimError(".when() encadeado só depois de F.when(...).");
+          cases.push({ cond: toCol(args[0]), val: args[1] });
+          return col;
+        });
+      case "otherwise":
+        return bound((args) => {
+          const cases = col.__whenCases;
+          if (!cases)
+            throw new SimError(".otherwise() só depois de F.when(...).");
+          const fallback = args[0];
+          return { kind: "col", fn: (row) => {
+            for (const c of cases)
+              if (c.cond.fn && c.cond.fn(row))
+                return isCol(c.val) ? c.val.fn ? c.val.fn(row) : null : c.val;
+            return isCol(fallback) ? fallback.fn ? fallback.fn(row) : null : fallback;
+          } };
+        });
+      default:
+        throw new SimError(`Column.${name} não suportado no simulador. Disponíveis: alias, cast, desc, asc, isNull, isNotNull, isin, like, over, when, otherwise.`);
+    }
+  }
+  function readerMethod(env, reader, name) {
+    switch (name) {
+      case "format":
+        return bound((args) => ({ ...reader, format: String(args[0]).toLowerCase() }));
+      case "option":
+        return bound((args) => ({ ...reader, options: { ...reader.options, [String(args[0])]: args[1] } }));
+      case "options":
+        return bound((_args, kwargs) => ({ ...reader, options: { ...reader.options, ...kwargs } }));
+      case "schema":
+        return bound(() => reader);
+      case "table":
+        return bound((args) => {
+          const versionAsOf = reader.options["versionAsOf"] !== undefined ? Number(reader.options["versionAsOf"]) : undefined;
+          return tableToDF(env, resolveTableName(String(args[0])), versionAsOf);
+        });
+      case "load":
+        return bound((args) => {
+          if (reader.stream)
+            return streamSourceDF(env, reader);
+          const versionAsOf = reader.options["versionAsOf"] !== undefined ? Number(reader.options["versionAsOf"]) : undefined;
+          return tableToDF(env, resolveTableName(String(args[0] ?? "")), versionAsOf);
+        });
+      case "parquet":
+      case "csv":
+      case "json":
+      case "delta":
+        return bound((args) => {
+          const versionAsOf = reader.options["versionAsOf"] !== undefined ? Number(reader.options["versionAsOf"]) : undefined;
+          return tableToDF(env, resolveTableName(String(args[0] ?? "")), versionAsOf);
+        });
+      default:
+        throw new SimError(`spark.read.${name} não suportado. Use format/option/load/table ou spark.read.table("bronze.vendas").`);
+    }
+  }
+  function streamSourceDF(env, reader) {
+    emit(env, "readStream");
+    const topic = String(reader.options["subscribe"] ?? "eventos");
+    out(env, { kind: "text", text: `Structured Streaming conectado ao tópico '${topic}' (Kafka simulado). Eventos chegam em micro-batches.` });
+    const tipos = ["view", "view", "view", "clique", "clique", "compra"];
+    const rows = [];
+    let s = 777;
+    const rnd = () => {
+      s = s * 1664525 + 1013904223 >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0;i < 120; i++) {
+      rows.push({
+        evento: tipos[Math.floor(rnd() * tipos.length)] ?? "view",
+        cliente_id: 1 + Math.floor(rnd() * 60),
+        ts: `2026-12-30T${String(8 + Math.floor(rnd() * 10)).padStart(2, "0")}:${String(Math.floor(rnd() * 60)).padStart(2, "0")}:00`
+      });
+    }
+    return {
+      kind: "df",
+      cols: [{ name: "evento", type: "string" }, { name: "cliente_id", type: "long" }, { name: "ts", type: "string" }],
+      rows,
+      partitions: 4,
+      cached: false,
+      plan: [`StreamingRelation kafka[${topic}]`],
+      shuffles: 0,
+      source: `kafka:${topic}`
+    };
+  }
+  function writerMethod(env, writer, name) {
+    switch (name) {
+      case "format":
+        return bound((args) => ({ ...writer, format: String(args[0]).toLowerCase() }));
+      case "mode":
+        return bound((args) => ({ ...writer, mode: String(args[0]).toLowerCase() }));
+      case "partitionBy":
+        return bound((args) => ({ ...writer, partitionedBy: args.flatMap((a) => Array.isArray(a) ? a.map(String) : [String(a)]) }));
+      case "option":
+      case "options":
+        return bound(() => writer);
+      case "saveAsTable":
+        return bound((args) => {
+          writeTable(env, writer.df, String(args[0]), writer.mode, writer.partitionedBy, writer.format);
+          return null;
+        });
+      case "save":
+        return bound((args) => {
+          writeTable(env, writer.df, String(args[0]), writer.mode, writer.partitionedBy, writer.format);
+          return null;
+        });
+      default:
+        throw new SimError(`write.${name} não suportado. Use format/mode/partitionBy/saveAsTable.`);
+    }
+  }
+  function evalAttr(env, obj, name) {
+    if (isDF(obj))
+      return dfMethod(env, obj, name);
+    if (isCol(obj))
+      return colMethod(env, obj, name);
+    if (typeof obj === "object" && obj !== null) {
+      const kind = obj.kind;
+      switch (kind) {
+        case "F":
+          return { kind: "func", name };
+        case "func":
+          throw new SimError(`Atributo .${name} em função não faz sentido aqui.`);
+        case "SparkSession": {
+          if (name === "builder")
+            return { kind: "builder" };
+          throw new SimError("SparkSession.builder é o caminho: SparkSession.builder.appName(...).getOrCreate().");
+        }
+        case "builder": {
+          if (["appName", "master", "config", "enableHiveSupport"].includes(name))
+            return bound(() => obj);
+          if (name === "getOrCreate")
+            return bound(() => {
+              env.session = true;
+              emit(env, "session");
+              out(env, { kind: "text", text: "SparkSession criada · master local[*] · 1 driver + 4 executors (simulado) · shuffle.partitions=8" });
+              return { kind: "spark" };
+            });
+          throw new SimError(`SparkSession.builder.${name} não suportado no simulador.`);
+        }
+        case "spark": {
+          if (name === "read")
+            return { kind: "reader", format: "parquet", options: {} };
+          if (name === "readStream")
+            return { kind: "reader", format: "kafka", options: {}, stream: true };
+          if (name === "version")
+            return "3.5.1 (simulado)";
+          if (name === "table")
+            return bound((args) => tableToDF(env, resolveTableName(String(args[0]))));
+          if (name === "sql")
+            return bound((args) => runSql(env, String(args[0])));
+          if (name === "range")
+            return bound((args) => {
+              const n = Number(args[args.length - 1]) || 0;
+              return { kind: "df", cols: [{ name: "id", type: "long" }], rows: Array.from({ length: Math.min(n, 1000) }, (_, i) => ({ id: i })), partitions: 4, cached: false, plan: ["Range"], shuffles: 0 };
+            });
+          if (name === "conf")
+            return { kind: "conf" };
+          if (name === "sparkContext")
+            return { kind: "sc" };
+          if (name === "catalog")
+            return { kind: "catalog" };
+          if (name === "stop")
+            return bound(() => {
+              out(env, { kind: "text", text: "SparkSession encerrada (simulado). Execute o setup para subir de novo." });
+              return null;
+            });
+          throw new SimError(`spark.${name} não suportado no simulador. Disponíveis: read, readStream, table, sql, range, version, conf, catalog.`);
+        }
+        case "conf": {
+          if (name === "set")
+            return bound((args) => {
+              out(env, { kind: "text", text: `spark.conf: ${String(args[0])} = ${String(args[1])}` });
+              return null;
+            });
+          if (name === "get")
+            return bound((args) => String(args[1] ?? ""));
+          throw new SimError(`spark.conf.${name} não suportado.`);
+        }
+        case "sc": {
+          if (name === "setLogLevel")
+            return bound(() => null);
+          if (name === "defaultParallelism")
+            return 8;
+          throw new SimError(`sparkContext.${name} não suportado no simulador.`);
+        }
+        case "catalog": {
+          if (name === "listTables")
+            return bound(() => Object.keys(env.tables).sort());
+          if (name === "tableExists")
+            return bound((args) => Boolean(env.tables[resolveTableName(String(args[0]))]));
+          throw new SimError(`spark.catalog.${name} não suportado.`);
+        }
+        case "reader":
+          return readerMethod(env, obj, name);
+        case "writer":
+          return writerMethod(env, obj, name);
+        case "grouped": {
+          const g = obj;
+          if (name === "agg")
+            return bound((args) => groupAgg(env, g.df, g.keys, args.map(toCol)));
+          if (name === "count")
+            return bound(() => groupAgg(env, g.df, g.keys, [{ kind: "col", name: "count", agg: { func: "count", arg: "*" } }]));
+          if (["sum", "avg", "max", "min"].includes(name))
+            return bound((args) => groupAgg(env, g.df, g.keys, [{ kind: "col", name: `${name}(${String(args[0])})`, agg: { func: name, arg: String(args[0]) } }]));
+          throw new SimError(`groupBy().${name} não suportado. Use agg(...), count(), sum(col).`);
+        }
+        case "Window": {
+          if (name === "partitionBy")
+            return bound((args) => ({ kind: "window", partitionBy: args.map(String), orderBy: [] }));
+          if (name === "orderBy")
+            return bound((args) => ({ kind: "window", partitionBy: [], orderBy: orderSpecs(args) }));
+          throw new SimError(`Window.${name} não suportado. Use Window.partitionBy(...).orderBy(...).`);
+        }
+        case "window": {
+          const w = obj;
+          if (name === "partitionBy")
+            return bound((args) => ({ ...w, partitionBy: args.map(String) }));
+          if (name === "orderBy")
+            return bound((args) => ({ ...w, orderBy: orderSpecs(args) }));
+          if (name === "rowsBetween" || name === "rangeBetween")
+            return bound(() => w);
+          throw new SimError(`Window.${name} não suportado.`);
+        }
+        case "DeltaTable": {
+          if (name === "forName")
+            return bound((args) => ({ kind: "deltaTable", table: resolveTableName(String(args[1])) }));
+          if (name === "forPath")
+            return bound((args) => ({ kind: "deltaTable", table: resolveTableName(String(args[1])) }));
+          throw new SimError('DeltaTable.forName(spark, "silver.tabela") é o caminho no simulador.');
+        }
+        case "deltaTable":
+          return deltaMethod(env, obj.table, name);
+        case "mergeBuilder":
+          return mergeMethod(env, obj, name);
+        case "optimizeBuilder": {
+          const table = obj.table;
+          if (name === "executeCompaction" || name === "executeZOrderBy")
+            return bound(() => {
+              const t = env.tables[table];
+              if (!t)
+                throw new SimError(`Tabela ${table} não existe para OPTIMIZE.`);
+              const before = t.files;
+              t.files = Math.max(1, Math.ceil(t.rows.length / 120));
+              t.version += 1;
+              t.history.push({ version: t.version, rows: t.rows.length, note: `OPTIMIZE: ${before} → ${t.files} arquivo(s)` });
+              emit(env, "optimize");
+              addJob(env, `OPTIMIZE ${table}`, tableToDFQuiet(t));
+              out(env, { kind: "text", text: `OPTIMIZE ${table}: ${before} → ${t.files} arquivo(s) · versão Delta ${t.version}` });
+              return null;
+            });
+          throw new SimError(`optimize().${name} não suportado. Use executeCompaction().`);
+        }
+        case "streamWriter": {
+          const sw = obj;
+          if (name === "format")
+            return bound((args) => ({ ...sw, format: String(args[0]) }));
+          if (name === "option")
+            return bound((args) => ({ ...sw, options: { ...sw.options, [String(args[0])]: args[1] } }));
+          if (name === "outputMode" || name === "trigger")
+            return bound(() => sw);
+          if (name === "start")
+            return bound(() => {
+              emit(env, "writeStream");
+              const df = sw.df;
+              addJob(env, "streaming micro-batch", df);
+              out(env, { kind: "text", text: `Streaming query iniciada (formato ${sw.format}${sw.options["checkpointLocation"] ? ` · checkpoint ${String(sw.options["checkpointLocation"])}` : " · SEM checkpoint — reiniciar reprocessa tudo"})` });
+              out(env, { kind: "table", cols: df.cols.map((c) => c.name), rows: df.rows.slice(0, 10), totalRows: df.rows.length });
+              out(env, { kind: "text", text: "Micro-batch 0 concluído · 120 eventos processados · query ativa (simulado)" });
+              return { kind: "query" };
+            });
+          throw new SimError(`writeStream.${name} não suportado. Use format/option/outputMode/start.`);
+        }
+        case "query": {
+          if (name === "awaitTermination")
+            return bound(() => {
+              out(env, { kind: "text", text: "awaitTermination: no simulador a query já processou os micro-batches e segue ativa." });
+              return null;
+            });
+          if (name === "stop")
+            return bound(() => {
+              out(env, { kind: "text", text: "Streaming query parada." });
+              return null;
+            });
+          if (name === "isActive")
+            return true;
+          throw new SimError(`query.${name} não suportado.`);
+        }
+        case "rdd": {
+          const df = obj.df;
+          if (name === "getNumPartitions")
+            return bound(() => df.partitions);
+          if (name === "count")
+            return bound(() => df.rows.length);
+          throw new SimError(`rdd.${name} não suportado no simulador (getNumPartitions e count apenas).`);
+        }
+      }
+    }
+    throw new SimError(`Não sei acessar .${name} em ${repr(obj)}.`);
+  }
+  function orderSpecs(args) {
+    return args.map((a) => {
+      if (typeof a === "string")
+        return { col: a, desc: false };
+      if (isCol(a) && a.name)
+        return { col: a.name, desc: Boolean(a.sortDesc) };
+      throw new SimError('orderBy da Window aceita coluna ou F.col("x").desc().');
+    });
+  }
+  function tableToDFQuiet(t) {
+    return { kind: "df", cols: t.cols, rows: t.rows, partitions: t.partitions, cached: false, plan: [`FileScan delta ${t.name}`], shuffles: 0, source: t.name };
+  }
+  function deltaMethod(env, table, name) {
+    switch (name) {
+      case "alias":
+        return bound(() => ({ kind: "deltaTable", table }));
+      case "merge":
+        return bound((args) => {
+          const source = args[0];
+          if (!isDF(source))
+            throw new SimError('merge espera o DataFrame do lote como primeiro argumento (com .alias("s")).');
+          return { kind: "mergeBuilder", table, source, cond: String(args[1] ?? ""), updateMatched: false, insertNotMatched: false };
+        });
+      case "optimize":
+        return bound(() => ({ kind: "optimizeBuilder", table }));
+      case "vacuum":
+        return bound((args) => {
+          const t = env.tables[table];
+          if (!t)
+            throw new SimError(`Tabela ${table} não existe para VACUUM.`);
+          const hours = typeof args[0] === "number" ? args[0] : 168;
+          const removed = Object.keys(t.snapshots ?? {}).length;
+          if (hours < 168) {
+            out(env, { kind: "warn", text: `VACUUM com retenção de ${hours}h (< 7 dias): versões antigas apagadas e o time travel para elas deixa de funcionar.` });
+            t.snapshots = {};
+          }
+          emit(env, "vacuum");
+          out(env, { kind: "text", text: `VACUUM ${table}: retenção ${hours}h · ${removed} snapshot(s) antigo(s) avaliado(s) · arquivos órfãos removidos (simulado)` });
+          return null;
+        });
+      case "history":
+        return bound(() => {
+          const t = env.tables[table];
+          if (!t)
+            throw new SimError(`Tabela ${table} não existe.`);
+          const df = {
+            kind: "df",
+            cols: [{ name: "version", type: "long" }, { name: "rows", type: "long" }, { name: "operation", type: "string" }],
+            rows: t.history.map((h) => ({ version: h.version, rows: h.rows, operation: h.note })),
+            partitions: 1,
+            cached: false,
+            plan: ["DeltaHistory"],
+            shuffles: 0
+          };
+          showDF(env, df, 20);
+          return df;
+        });
+      case "toDF":
+        return bound(() => tableToDF(env, table));
+      default:
+        throw new SimError(`DeltaTable.${name} não suportado. Disponíveis: alias, merge, optimize, vacuum, history, toDF.`);
+    }
+  }
+  function mergeMethod(env, m, name) {
+    switch (name) {
+      case "whenMatchedUpdateAll":
+        return bound(() => ({ ...m, updateMatched: true }));
+      case "whenMatchedDelete":
+        return bound(() => ({ ...m, updateMatched: true }));
+      case "whenNotMatchedInsertAll":
+        return bound(() => ({ ...m, insertNotMatched: true }));
+      case "execute":
+        return bound(() => {
+          const t = env.tables[m.table];
+          if (!t)
+            throw new SimError(`MERGE: tabela alvo ${m.table} não existe. Grave a silver primeiro (tarefa d5).`);
+          const keyMatch = m.cond.match(/(\w+)\.(\w+)\s*=\s*(\w+)\.(\w+)/);
+          const key = keyMatch ? keyMatch[2] : "pedido_id";
+          const snapshots = { ...t.snapshots ?? {}, [t.version]: t.rows.map((r) => ({ ...r })) };
+          const byKey = new Map;
+          const rows = t.rows.map((r) => ({ ...r }));
+          rows.forEach((r, i) => byKey.set(String(r[key]), i));
+          let updated = 0;
+          let inserted = 0;
+          for (const src of m.source.rows) {
+            const idx = byKey.get(String(src[key]));
+            if (idx !== undefined) {
+              if (m.updateMatched) {
+                rows[idx] = { ...rows[idx], ...src };
+                updated++;
+              }
+            } else if (m.insertNotMatched) {
+              const o = {};
+              for (const c of t.cols)
+                o[c.name] = src[c.name] ?? null;
+              rows.push(o);
+              inserted++;
+            }
+          }
+          t.rows = rows;
+          t.snapshots = snapshots;
+          t.version += 1;
+          t.history.push({ version: t.version, rows: rows.length, note: `MERGE por ${key}: ${updated} atualizado(s), ${inserted} inserido(s)` });
+          emit(env, `merge:${m.table}`);
+          addJob(env, `MERGE INTO ${m.table}`, m.source);
+          out(env, { kind: "text", text: `MERGE em ${m.table} por ${key}: ${updated} linha(s) atualizada(s), ${inserted} inserida(s) · total ${rows.length} · versão Delta ${t.version}` });
+          return null;
+        });
+      default:
+        throw new SimError(`merge().${name} não suportado. Use whenMatchedUpdateAll().whenNotMatchedInsertAll().execute().`);
+    }
+  }
+  function runSql(env, query) {
+    emit(env, "sql");
+    const q = query.trim().replace(/;$/, "");
+    const upper = q.toUpperCase();
+    if (upper.startsWith("SHOW TABLES")) {
+      return { kind: "df", cols: [{ name: "table", type: "string" }], rows: Object.keys(env.tables).sort().map((t) => ({ table: t })), partitions: 1, cached: false, plan: ["ShowTables"], shuffles: 0 };
+    }
+    const m = q.match(/^SELECT\s+([\s\S]+?)\s+FROM\s+([\w.]+)(?:\s+WHERE\s+([\s\S]+?))?(?:\s+GROUP\s+BY\s+([\w\s,]+?))?(?:\s+ORDER\s+BY\s+([\s\S]+?))?(?:\s+LIMIT\s+(\d+))?$/i);
+    if (!m)
+      throw new SimError("spark.sql no simulador suporta SELECT ... FROM ... [WHERE] [GROUP BY] [ORDER BY] [LIMIT] e SHOW TABLES.");
+    const [, selectPart, fromPart, wherePart, groupPart, orderPart, limitPart] = m;
+    const fromName = fromPart;
+    let df = env.tempViews.get(fromName) ?? tableToDF(env, resolveTableName(fromName));
+    if (wherePart) {
+      const expr = toCol(evalNode(env, parseExpression(wherePart, true), true));
+      df = cloneDF(df, { rows: df.rows.filter((r) => expr.fn && expr.fn(r)) });
+    }
+    const items = splitTopLevel(selectPart);
+    const groupKeys = groupPart ? groupPart.split(",").map((s) => s.trim()) : [];
+    const aggFuncs = ["SUM", "COUNT", "AVG", "MAX", "MIN"];
+    const isAggItem = (item) => aggFuncs.some((f) => new RegExp(`^${f}\\s*\\(`, "i").test(item.trim()));
+    if (groupKeys.length > 0 || items.some(isAggItem)) {
+      const exprs = [];
+      for (const item of items) {
+        const trimmed = item.trim();
+        if (groupKeys.includes(trimmed))
+          continue;
+        const am = trimmed.match(/^(SUM|COUNT|AVG|MAX|MIN)\s*\(\s*([\w*]+)\s*\)(?:\s+(?:AS\s+)?(\w+))?$/i);
+        if (!am)
+          throw new SimError(`spark.sql: item de SELECT não suportado no simulador: '${trimmed}'. Use coluna do GROUP BY ou SUM/COUNT/AVG/MAX/MIN(col) AS alias.`);
+        exprs.push({ kind: "col", name: am[3] ?? `${am[1].toLowerCase()}(${am[2]})`, agg: { func: am[1].toLowerCase(), arg: am[2] } });
+      }
+      df = groupAgg(env, df, groupKeys, exprs);
+    } else if (!(items.length === 1 && items[0].trim() === "*")) {
+      const cols = [];
+      const rows = df.rows.map(() => ({}));
+      for (const item of items) {
+        const trimmed = item.trim();
+        const aliasMatch = trimmed.match(/^([\s\S]+?)\s+(?:AS\s+)?(\w+)$/i);
+        const exprSrc = aliasMatch && !/^\w+$/.test(trimmed) ? aliasMatch[1] : trimmed;
+        const alias = aliasMatch && !/^\w+$/.test(trimmed) ? aliasMatch[2] : trimmed;
+        const expr = toCol(evalNode(env, parseExpression(exprSrc, true), true));
+        cols.push({ name: alias, type: expr.typeHint ?? "string" });
+        df.rows.forEach((r, i) => {
+          rows[i][alias] = expr.fn ? expr.fn(r) : null;
+        });
+      }
+      df = cloneDF(df, { cols, rows });
+    }
+    if (orderPart) {
+      const specs = splitTopLevel(orderPart).map((s) => {
+        const parts = s.trim().split(/\s+/);
+        return { col: parts[0], desc: (parts[1] ?? "").toUpperCase() === "DESC" };
+      });
+      df = cloneDF(df, { rows: sortRows(df, specs), shuffles: df.shuffles + 1 });
+    }
+    if (limitPart)
+      df = cloneDF(df, { rows: df.rows.slice(0, Number(limitPart)) });
+    return cloneDF(df, { plan: [...df.plan, "SparkSQL"] });
+  }
+  function splitTopLevel(src) {
+    const parts = [];
+    let depth = 0;
+    let cur = "";
+    for (const ch of src) {
+      if (ch === "(")
+        depth++;
+      if (ch === ")")
+        depth--;
+      if (ch === "," && depth === 0) {
+        parts.push(cur);
+        cur = "";
+        continue;
+      }
+      cur += ch;
+    }
+    if (cur.trim())
+      parts.push(cur);
+    return parts;
+  }
+  function splitStatements(code) {
+    const stmts = [];
+    let cur = "";
+    let depth = 0;
+    let i = 0;
+    while (i < code.length) {
+      const rest = code.slice(i);
+      const strMatch = rest.match(/^([frFR]{0,2})("""|'''|"|')/);
+      if (strMatch) {
+        const quote = strMatch[2];
+        const end = code.indexOf(quote, i + strMatch[0].length);
+        const stop = end === -1 ? code.length : end + quote.length;
+        cur += code.slice(i, stop);
+        i = stop;
+        continue;
+      }
+      const ch = code[i];
+      if (ch === "#") {
+        while (i < code.length && code[i] !== `
+`)
+          i++;
+        continue;
+      }
+      if ("([{".includes(ch))
+        depth++;
+      if (")]}".includes(ch))
+        depth = Math.max(0, depth - 1);
+      if (ch === "\\" && code[i + 1] === `
+`) {
+        i += 2;
+        continue;
+      }
+      if ((ch === `
+` || ch === ";") && depth === 0) {
+        if (cur.trim())
+          stmts.push(cur.trim());
+        cur = "";
+        i++;
+        continue;
+      }
+      cur += ch;
+      i++;
+    }
+    if (cur.trim())
+      stmts.push(cur.trim());
+    return stmts;
+  }
+  function handleImport(env, stmt) {
+    const fromMatch = stmt.match(/^from\s+([\w.]+)\s+import\s+(.+)$/);
+    const importMatch = stmt.match(/^import\s+(.+)$/);
+    if (!fromMatch && !importMatch)
+      return false;
+    const names = (fromMatch ? fromMatch[2] : importMatch[1]).split(",").map((s) => s.trim());
+    for (const part of names) {
+      const aliasMatch = part.match(/^([\w.]+)(?:\s+as\s+(\w+))?$/);
+      if (!aliasMatch)
+        continue;
+      const base = aliasMatch[1].split(".").pop();
+      const alias = aliasMatch[2] ?? base;
+      if (base === "functions" || alias === "F")
+        env.vars.set(alias, { kind: "F" });
+      else if (base === "Window")
+        env.vars.set(alias, { kind: "Window" });
+      else if (base === "SparkSession")
+        env.vars.set(alias, { kind: "SparkSession" });
+      else if (base === "DeltaTable")
+        env.vars.set(alias, { kind: "DeltaTable" });
+      else if (["col", "lit", "when", "broadcast", "expr"].includes(base))
+        env.vars.set(alias, { kind: "func", name: base });
+      else
+        env.vars.set(alias, { kind: "module", name: base });
+    }
+    return true;
+  }
+  function runCell(env, code) {
+    env.outputs = [];
+    env.events = [];
+    env.jobs = [];
+    let ok = true;
+    const stmts = splitStatements(code);
+    for (const stmt of stmts) {
+      try {
+        if (handleImport(env, stmt))
+          continue;
+        const assign = stmt.match(/^([A-Za-z_]\w*)\s*(\+|-|\*|\/)?=(?!=)\s*([\s\S]+)$/);
+        if (assign) {
+          const [, varName, augOp, rhs] = assign;
+          let value = evalNode(env, parseExpression(rhs));
+          if (augOp) {
+            const prev = env.vars.get(varName);
+            value = evalBin(augOp, prev, value);
+          }
+          env.vars.set(varName, value);
+          continue;
+        }
+        const value = evalNode(env, parseExpression(stmt));
+        if (isDF(value)) {
+          out(env, { kind: "text", text: repr(value) });
+          showDF(env, value, 10);
+        } else if (value !== null && value !== undefined) {
+          out(env, { kind: "text", text: repr(value) });
+        }
+      } catch (e) {
+        ok = false;
+        const msg = e instanceof Error ? e.message : String(e);
+        out(env, { kind: "error", text: msg });
+        break;
+      }
+    }
+    return { outputs: env.outputs, events: env.events, jobs: env.jobs, ok };
+  }
+
+  // ../../tmp/sparksim/entry.ts
+  window.SparkSim = { SETUP_CELL, TASKS, TRACKS, WELCOME_CELL, initialTables, newEnv, runCell };
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var S = window.SparkSim;
+  var TASKS = S.TASKS, TRACKS = S.TRACKS;
+  var TOTAL_XP = TASKS.reduce(function (a, t) { return a + t.xp; }, 0);
+  var STORAGE_KEY = "simulador-spark-pyspark-v1";
+  var cellSeq = 100;
+  function newCellId() { return "c" + (++cellSeq) + "-" + Date.now().toString(36); }
+
+  function freshState() {
+    return {
+      v: 1,
+      cells: [
+        { id: "welcome", code: S.WELCOME_CELL },
+        { id: "setup", code: S.SETUP_CELL },
+        { id: "scratch", code: "" }
+      ],
+      completed: [],
+      tables: S.initialTables(),
+      jobs: [],
+      events: [],
+      nextJobId: 1
+    };
+  }
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.v === 1 && parsed.cells && parsed.tables) return parsed;
+      }
+    } catch (e) { /* sem storage: roda em memória */ }
+    return freshState();
+  }
+
+  var state = loadState();
+  var env = S.newEnv(state.tables, state.nextJobId);
+  var tab = "tarefas";
+  var selectedTask = null;
+  var showHint = false;
+  var toast = "";
+  var toastTimer = null;
+  var confirmReset = false;
+  var saveError = "";
+  var saveTimer = null;
+  var openTables = {};
+
+  var next0 = TASKS.filter(function (t) { return state.completed.indexOf(t.id) === -1; })[0];
+  if (next0) selectedTask = next0.id;
+
+  function persist() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (saveError) { saveError = ""; render(); }
+      } catch (e) {
+        saveError = "Não consegui salvar o progresso neste navegador. Continue — tento de novo na próxima ação.";
+        render();
+      }
+    }, 400);
+  }
+
+  function showToast(msg) {
+    toast = msg;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast = ""; render(); }, 5000);
+  }
+
+  function checkCompleted(events, already) {
+    var completed = already.slice();
+    var newly = [];
+    TASKS.forEach(function (task) {
+      if (completed.indexOf(task.id) !== -1) return;
+      var ok = task.needs.every(function (n) { return events.indexOf(n) !== -1; });
+      if (!ok) return;
+      if (task.ordered) {
+        var okOrder = task.ordered.every(function (pair) {
+          var ia = events.indexOf(pair[0]);
+          var ib = events.lastIndexOf(pair[1]);
+          return ia !== -1 && ib !== -1 && ia < ib;
+        });
+        if (!okOrder) return;
+      }
+      completed.push(task.id);
+      newly.push(task);
+    });
+    return { completed: completed, newly: newly };
+  }
+
+  function runOnState(cellId, code) {
+    env.tables = state.tables;
+    env.nextJobId = state.nextJobId;
+    var result = S.runCell(env, code);
+    var events = state.events.concat(result.events).slice(-600);
+    var check = checkCompleted(events, state.completed);
+    state.cells = state.cells.map(function (c) {
+      return c.id === cellId ? { id: c.id, code: code, outputs: result.outputs, ok: result.ok, ran: true } : c;
+    });
+    state.tables = Object.assign({}, env.tables);
+    state.jobs = result.jobs.slice().reverse().concat(state.jobs).slice(0, 40);
+    state.events = events;
+    state.completed = check.completed;
+    state.nextJobId = env.nextJobId;
+    if (check.newly.length > 0) {
+      var first = check.newly[0];
+      showToast("Tarefa concluída: " + first.title + " · +" + first.xp + " XP" +
+        (check.newly.length > 1 ? " (+" + (check.newly.length - 1) + " outra)" : ""));
+      var upcoming = TASKS.filter(function (t) { return state.completed.indexOf(t.id) === -1; })[0];
+      if (upcoming) selectedTask = upcoming.id;
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function formatNum(n) {
+    return Number.isInteger(n)
+      ? n.toLocaleString("pt-BR")
+      : n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function xp() {
+    return TASKS.filter(function (t) { return state.completed.indexOf(t.id) !== -1; })
+      .reduce(function (a, t) { return a + t.xp; }, 0);
+  }
+  function currentTask() {
+    var sel = TASKS.filter(function (t) { return t.id === selectedTask; })[0];
+    if (sel) return sel;
+    return TASKS.filter(function (t) { return state.completed.indexOf(t.id) === -1; })[0];
+  }
+
+  function outputHtml(o) {
+    if (o.kind === "table" && o.cols && o.rows) {
+      var head = o.cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("");
+      var body;
+      if (o.rows.length === 0) {
+        body = '<tr><td class="dim" colspan="' + o.cols.length + '">0 linhas</td></tr>';
+      } else {
+        body = o.rows.map(function (r) {
+          return "<tr>" + o.cols.map(function (c) {
+            var v = r[c];
+            var cell = (v === null || v === undefined)
+              ? '<span class="dim">null</span>'
+              : (typeof v === "number" ? formatNum(v) : esc(v));
+            return "<td>" + cell + "</td>";
+          }).join("") + "</tr>";
+        }).join("");
+      }
+      return '<div><div class="out-table-wrap"><table class="out mono"><thead><tr>' + head +
+        "</tr></thead><tbody>" + body + '</tbody></table></div>' +
+        '<p class="out-meta mono">mostrando ' + o.rows.length + " de " +
+        (o.totalRows != null ? o.totalRows : o.rows.length) + " linha(s)</p></div>";
+    }
+    if (o.kind === "warn") return '<p role="alert" class="out-warn"><strong>Aviso:</strong> ' + esc(o.text) + "</p>";
+    if (o.kind === "error") return '<pre role="alert" class="out-error mono">' + esc(o.text) + "</pre>";
+    return '<pre class="out-text mono">' + esc(o.text) + "</pre>";
+  }
+
+  function tasksHtml() {
+    var task = currentTask();
+    var allDone = state.completed.length === TASKS.length;
+    var list = TRACKS.map(function (track) {
+      var tasks = TASKS.filter(function (t) { return t.track === track.id; });
+      var done = tasks.filter(function (t) { return state.completed.indexOf(t.id) !== -1; }).length;
+      var items = tasks.map(function (t) {
+        var isDone = state.completed.indexOf(t.id) !== -1;
+        var isSel = task && task.id === t.id;
+        return '<li><button type="button" class="task-btn" data-action="select-task" data-id="' + t.id +
+          '" aria-pressed="' + !!isSel + '">' +
+          '<span aria-hidden="true" class="check' + (isDone ? " done" : "") + '">' + (isDone ? "✓" : "") + "</span>" +
+          '<span class="t' + (isDone ? " done" : "") + '">' + esc(t.title) + "</span>" +
+          '<span class="xp mono">' + t.xp + " XP</span></button></li>";
+      }).join("");
+      return '<div class="track"><h2>' + esc(track.name) + ' <span class="count">' + done + "/" + tasks.length +
+        "</span></h2><p>" + esc(track.desc) + "</p><ul>" + items + "</ul></div>";
+    }).join("");
+
+    var detail = "";
+    if (allDone) {
+      detail += '<div class="card all-done"><h2>Todas as ' + TASKS.length + ' tarefas concluídas</h2>' +
+        "<p>Agora o treino é livre: quebre algo de propósito no notebook, leia o erro e conserte. É assim que se aprende Spark de verdade.</p></div>";
+    }
+    if (task) {
+      var trackName = (TRACKS.filter(function (tr) { return tr.id === task.track; })[0] || {}).name || "";
+      var doneMark = state.completed.indexOf(task.id) !== -1 ? " · concluída ✓" : "";
+      detail += '<article class="card pad">' +
+        '<p class="kicker mono">' + esc(trackName) + " · " + esc(task.level) + " · ~" + task.mins + " min · " + task.xp + " XP" + doneMark + "</p>" +
+        '<h2 class="title">' + esc(task.title) + "</h2>" +
+        '<p class="scenario">' + esc(task.scenario) + "</p>" +
+        '<ol class="steps">' + task.steps.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ol>" +
+        '<div class="btn-row">' +
+        '<button type="button" class="btn primary" data-action="insert-run" data-id="' + task.id + '">Inserir código e executar</button>' +
+        '<button type="button" class="btn" data-action="insert" data-id="' + task.id + '">Inserir sem executar</button>' +
+        '<button type="button" class="btn ghost-dim" data-action="toggle-hint" aria-expanded="' + showHint + '">' +
+        (showHint ? "Esconder dica" : "Ver dica") + "</button></div>" +
+        (showHint ? '<p class="hint mono">' + esc(task.hint) + "</p>" : "") +
+        '<details class="snippet"><summary>Código da tarefa</summary><pre class="code">' + esc(task.snippet) + "</pre></details>" +
+        '<div class="real"><h3>No trabalho real</h3><p>' + esc(task.real) + "</p></div>" +
+        '<button type="button" class="link-btn" data-action="go-notebook">Abrir o notebook e escrever meu próprio código</button>' +
+        "</article>";
+    }
+    return '<div class="tasks-grid"><section class="task-list" aria-label="Lista de tarefas">' + list +
+      '</section><section class="task-detail" aria-label="Detalhe da tarefa">' + detail + "</section></div>";
+  }
+
+  function notebookHtml() {
+    var task = currentTask();
+    var taskDone = task ? state.completed.indexOf(task.id) !== -1 : false;
+    var head = '<div class="btn-row" style="margin:0 0 .75rem">' +
+      '<button type="button" class="btn primary" data-action="run-all">▶ Executar tudo</button>' +
+      '<button type="button" class="btn" data-action="restart-kernel">Reiniciar kernel</button>' +
+      (task && !taskDone
+        ? '<button type="button" class="btn accent-outline" data-action="insert-run" data-id="' + task.id + '">Código da tarefa atual: ' + esc(task.title) + "</button>"
+        : "") +
+      "</div>" +
+      '<p class="nb-intro">Kernel PySpark simulado: variáveis vivem entre células, como num notebook de verdade. Tabelas em bronze/silver/gold — veja a aba Dados. Transformação é lazy; o job roda na action (show, count, write).</p>';
+    var cells = state.cells.map(function (cell, idx) {
+      var lines = Math.max(2, cell.code.split("\n").length);
+      var status = cell.ran
+        ? '<span class="status ' + (cell.ok ? "ok" : "err") + '">' + (cell.ok ? "executada" : "erro") + "</span>"
+        : "";
+      var outputs = (cell.outputs && cell.outputs.length > 0)
+        ? '<div class="outputs">' + cell.outputs.map(outputHtml).join("") + "</div>"
+        : "";
+      return '<article class="cell" id="cell-' + cell.id + '">' +
+        '<div class="cell-head"><span class="in mono">In [' + (cell.ran ? idx + 1 : " ") + "]</span>" + status +
+        '<span class="spacer"></span>' +
+        '<button type="button" class="btn primary small" data-action="run-cell" data-id="' + cell.id + '" aria-label="Executar célula ' + (idx + 1) + '">▶ Executar</button>' +
+        '<button type="button" class="btn small ghost-dim" data-action="delete-cell" data-id="' + cell.id + '" aria-label="Excluir célula ' + (idx + 1) + '">Excluir</button></div>' +
+        '<label class="sr-only" for="code-' + cell.id + '">Código da célula ' + (idx + 1) + "</label>" +
+        '<textarea id="code-' + cell.id + '" class="code" data-cell="' + cell.id + '" rows="' + lines +
+        '" spellcheck="false" placeholder="# escreva PySpark aqui… ex.: vendas = spark.read.table(&quot;bronze.vendas&quot;)"></textarea>' +
+        outputs + "</article>";
+    }).join("");
+    return '<section aria-label="Notebook PySpark">' + head + '<div class="cells">' + cells + "</div>" +
+      '<button type="button" class="add-cell" data-action="add-cell">+ Nova célula</button>' +
+      '<p class="nb-foot">Shift+Enter executa a célula.</p></section>';
+  }
+
+  function clusterHtml() {
+    var totalShuffle = state.jobs.reduce(function (a, j) {
+      return a + j.stages.reduce(function (b, s) { return b + s.shuffleReadKB + s.shuffleWriteKB; }, 0);
+    }, 0);
+    var shuffleLabel = totalShuffle >= 1024 ? (totalShuffle / 1024).toFixed(1) + " MB" : totalShuffle + " KB";
+    var stats = '<div class="stat-grid">' +
+      '<div class="card stat"><p class="lbl">Jobs executados</p><p class="big mono">' + state.jobs.length + '</p><p class="sub">cada action (show/count/write) vira um job</p></div>' +
+      '<div class="card stat"><p class="lbl">Shuffle total (simulado)</p><p class="big mono">' + shuffleLabel + '</p><p class="sub">dado que viajou entre executors</p></div>' +
+      '<div class="card stat"><p class="lbl">Tabelas no catálogo</p><p class="big mono">' + Object.keys(state.tables).length + '</p><p class="sub">bronze / silver / gold</p></div></div>';
+
+    var execs = [1, 2, 3, 4].map(function (i) {
+      var tasks = state.jobs.reduce(function (a, j) {
+        return a + j.stages.reduce(function (b, s) { return b + Math.ceil(s.tasks / 4); }, 0);
+      }, 0);
+      var myTasks = Math.round(tasks * (1 - (i - 1) * 0.08));
+      var mem = Math.min(96, 28 + i * 9 + (state.jobs.length % 5) * 4);
+      return '<div class="card exec"><p class="name mono">executor-' + i + '</p>' +
+        '<p class="sub">4 cores · ' + myTasks + " tasks concluídas</p>" +
+        '<div class="meter" role="progressbar" aria-valuenow="' + mem + '" aria-valuemin="0" aria-valuemax="100" aria-label="Memória do executor ' + i + '"><div style="width:' + mem + '%"></div></div>' +
+        '<p class="mem mono">memória ' + mem + "%</p></div>";
+    }).join("");
+
+    var jobs;
+    if (state.jobs.length === 0) {
+      jobs = '<p class="empty">Nenhum job ainda. Execute uma célula com show(), count() ou write no notebook e o job aparece aqui com stages, tasks e shuffle — igual à Spark UI.</p>';
+    } else {
+      jobs = '<ul class="jobs">' + state.jobs.map(function (job) {
+        var stages = job.stages.map(function (s, i) {
+          return '<div class="stage"><span class="sid mono">stage ' + i + '</span>' +
+            '<div class="bar"><div class="' + (s.shuffleReadKB > 0 ? "shuffle" : "plain") + '" style="width:' + Math.min(100, 25 + s.tasks * 9) + '%"></div></div>' +
+            '<span class="sname">' + esc(s.name) + "</span>" +
+            '<span class="smeta mono">' + s.tasks + " tasks" + (s.shuffleReadKB > 0 ? " · shuffle " + s.shuffleReadKB + "KB" : "") + "</span></div>";
+        }).join("");
+        return '<li class="card"><div class="job-head"><span class="id mono">Job ' + job.id + '</span>' +
+          '<span class="desc">' + esc(job.desc) + "</span>" +
+          '<span class="meta mono">' + esc(job.at) + " · " + (job.durationMs / 1000).toFixed(1) + "s · " + job.stages.length + " stage(s)</span></div>" +
+          '<div class="stages">' + stages + "</div></li>";
+      }).join("") + "</ul>";
+    }
+    return '<section aria-label="Cluster e Spark UI">' + stats +
+      '<h2 class="section">Executors</h2><div class="exec-grid">' + execs + "</div>" +
+      '<h2 class="section">Jobs</h2>' + jobs +
+      '<p class="note">Stage novo nasce a cada shuffle (groupBy, join sem broadcast, orderBy, distinct, repartition). Barra âmbar = stage que leu shuffle. É essa leitura que você faz na Spark UI quando um job demora.</p></section>';
+  }
+
+  function dadosHtml() {
+    var layers = ["bronze", "silver", "gold"];
+    var layerDesc = {
+      bronze: "dado cru, do jeito que a origem mandou",
+      silver: "limpo, tipado e confiável",
+      gold: "agregado pronto para o BI"
+    };
+    return '<section aria-label="Tabelas do lakehouse">' + layers.map(function (layer) {
+      var tables = Object.keys(state.tables).map(function (k) { return state.tables[k]; })
+        .filter(function (t) { return t.name.indexOf(layer + ".") === 0; })
+        .sort(function (a, b) { return a.name.localeCompare(b.name); });
+      var body;
+      if (tables.length === 0) {
+        body = '<p class="empty" style="margin-top:.5rem">Nenhuma tabela ' + layer + " ainda. " +
+          (layer === "silver" ? "A tarefa d5 grava a primeira." : "As tarefas de projeto geram a gold.") + "</p>";
+      } else {
+        body = '<div class="table-grid">' + tables.map(function (t) {
+          var open = !!openTables[t.name];
+          var chips = t.cols.map(function (c) {
+            return '<span class="chip mono">' + esc(c.name) + ": " + esc(c.type) + "</span>";
+          }).join("");
+          var openHtml = "";
+          if (open) {
+            var history = t.history.slice().reverse().map(function (h) {
+              return "<li>v" + h.version + " · " + h.rows.toLocaleString("pt-BR") + " linhas · " + esc(h.note) + "</li>";
+            }).join("");
+            openHtml = '<div class="table-open">' +
+              outputHtml({ kind: "table", cols: t.cols.map(function (c) { return c.name; }), rows: t.rows.slice(0, 5), totalRows: t.rows.length }) +
+              "<div><h4>Histórico Delta</h4>" + '<ul class="history mono">' + history + "</ul></div></div>";
+          }
+          return '<article class="card table-card"><h3 class="mono">' + esc(t.name) + "</h3>" +
+            '<span class="fmt mono">' + esc(t.format) + " · v" + t.version + "</span>" +
+            '<p class="meta mono">' + t.rows.length.toLocaleString("pt-BR") + " linhas · " + t.files +
+            " arquivo(s) · " + t.partitions + " partição(ões)" +
+            (t.partitionedBy.length > 0 ? " · partitionBy(" + esc(t.partitionedBy.join(", ")) + ")" : "") + "</p>" +
+            '<div class="chips">' + chips + "</div>" +
+            '<button type="button" class="link-btn" data-action="toggle-table" data-id="' + esc(t.name) + '" aria-expanded="' + open + '">' +
+            (open ? "Esconder amostra e histórico" : "Ver amostra e histórico de versões") + "</button>" +
+            openHtml + "</article>";
+        }).join("") + "</div>";
+      }
+      return '<div class="layer"><h2>' + layer + ' <span class="desc">— ' + layerDesc[layer] + "</span></h2>" + body + "</div>";
+    }).join("") + "</section>";
+  }
+
+  function render() {
+    var myXp = xp();
+    var tabs = [
+      { id: "tarefas", label: "Tarefas" },
+      { id: "notebook", label: "Notebook" },
+      { id: "cluster", label: "Cluster" },
+      { id: "dados", label: "Dados" }
+    ];
+    var resetHtml = confirmReset
+      ? '<button type="button" class="btn danger small" data-action="reset-confirm">Confirmar reset</button>' +
+        '<button type="button" class="btn small" data-action="reset-cancel">Cancelar</button>'
+      : '<button type="button" class="btn small ghost-dim" data-action="reset-ask" aria-label="Resetar simulador">Resetar</button>';
+
+    var main = tab === "tarefas" ? tasksHtml()
+      : tab === "notebook" ? notebookHtml()
+      : tab === "cluster" ? clusterHtml()
+      : dadosHtml();
+
+    document.getElementById("app").innerHTML =
+      '<header class="top"><div class="wrap">' +
+      '<div class="head-row"><div style="min-width:0">' +
+      '<p class="head-title mono" style="margin:0">loja-analytics <span class="dim">· Spark 3.5 · PySpark</span></p>' +
+      '<p class="head-sub">' + state.completed.length + "/" + TASKS.length + " tarefas · " + myXp + "/" + TOTAL_XP + " XP</p></div>" +
+      '<div class="head-actions"><span class="pill"><span class="dot" aria-hidden="true"></span>cluster local[*]</span>' +
+      resetHtml + "</div></div>" +
+      '<div class="xpbar" role="progressbar" aria-valuenow="' + myXp + '" aria-valuemin="0" aria-valuemax="' + TOTAL_XP +
+      '" aria-label="Progresso em XP"><div style="width:' + (TOTAL_XP ? (myXp / TOTAL_XP) * 100 : 0) + '%"></div></div>' +
+      '<nav class="tabs" aria-label="Seções do simulador">' + tabs.map(function (t) {
+        return '<button type="button" data-action="tab" data-id="' + t.id + '" aria-pressed="' + (tab === t.id) + '">' +
+          t.label + (t.id === "cluster" && state.jobs.length > 0
+            ? ' <span class="mono" style="font-size:.75rem;opacity:.8">' + state.jobs.length + "</span>" : "") +
+          "</button>";
+      }).join("") + "</nav></div></header>" +
+      (toast ? '<div role="status" class="toast">' + esc(toast) + "</div>" : "") +
+      (saveError ? '<p role="alert" class="save-error wrap">' + esc(saveError) + "</p>" : "") +
+      '<main class="wrap">' + main + "</main>";
+
+    // textarea values via DOM (evita escape de código)
+    state.cells.forEach(function (cell) {
+      var el = document.getElementById("code-" + cell.id);
+      if (el) el.value = cell.code;
+    });
+  }
+
+  function commit() { persist(); render(); }
+
+  function insertSnippet(task, run) {
+    var cell = { id: newCellId(), code: task.snippet };
+    state.cells = state.cells.concat([cell]);
+    if (run) runOnState(cell.id, task.snippet);
+    tab = "notebook";
+    commit();
+    setTimeout(function () {
+      var el = document.getElementById("cell-" + cell.id);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    var action = btn.getAttribute("data-action");
+    var id = btn.getAttribute("data-id");
+    if (action === "tab") { tab = id; render(); }
+    else if (action === "select-task") { selectedTask = id; showHint = false; render(); }
+    else if (action === "toggle-hint") { showHint = !showHint; render(); }
+    else if (action === "go-notebook") { tab = "notebook"; render(); }
+    else if (action === "insert" || action === "insert-run") {
+      var task = TASKS.filter(function (t) { return t.id === id; })[0];
+      if (task) insertSnippet(task, action === "insert-run");
+    }
+    else if (action === "run-cell") {
+      var cell = state.cells.filter(function (c) { return c.id === id; })[0];
+      if (cell) { runOnState(id, cell.code); commit(); }
+    }
+    else if (action === "run-all") {
+      state.cells.slice().forEach(function (c) { if (c.code.trim()) runOnState(c.id, c.code); });
+      commit();
+    }
+    else if (action === "add-cell") {
+      state.cells = state.cells.concat([{ id: newCellId(), code: "" }]);
+      commit();
+    }
+    else if (action === "delete-cell") {
+      state.cells = state.cells.filter(function (c) { return c.id !== id; });
+      commit();
+    }
+    else if (action === "restart-kernel") {
+      env = S.newEnv(state.tables, state.nextJobId);
+      state.cells = state.cells.map(function (c) { return { id: c.id, code: c.code }; });
+      showToast("Kernel reiniciado: variáveis limpas, tabelas e progresso mantidos. Rode o setup de novo.");
+      commit();
+    }
+    else if (action === "toggle-table") { openTables[id] = !openTables[id]; render(); }
+    else if (action === "reset-ask") { confirmReset = true; render(); }
+    else if (action === "reset-cancel") { confirmReset = false; render(); }
+    else if (action === "reset-confirm") {
+      state = freshState();
+      env = S.newEnv(state.tables, 1);
+      confirmReset = false;
+      showHint = false;
+      openTables = {};
+      selectedTask = TASKS[0].id;
+      tab = "tarefas";
+      commit();
+    }
+  });
+
+  document.addEventListener("input", function (e) {
+    var el = e.target;
+    if (!el.classList || !el.classList.contains("code") || !el.getAttribute("data-cell")) return;
+    var id = el.getAttribute("data-cell");
+    state.cells = state.cells.map(function (c) {
+      return c.id === id ? Object.assign({}, c, { code: el.value }) : c;
+    });
+    persist();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var el = e.target;
+    if (!el.classList || !el.classList.contains("code") || !el.getAttribute("data-cell")) return;
+    var id = el.getAttribute("data-cell");
+    if (e.key === "Enter" && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      var cell = state.cells.filter(function (c) { return c.id === id; })[0];
+      if (cell) { runOnState(id, el.value); commit(); }
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      var start = el.selectionStart;
+      var next = el.value.slice(0, start) + "    " + el.value.slice(el.selectionEnd);
+      el.value = next;
+      state.cells = state.cells.map(function (c) {
+        return c.id === id ? Object.assign({}, c, { code: next }) : c;
+      });
+      persist();
+      requestAnimationFrame(function () { el.selectionStart = el.selectionEnd = start + 4; });
+    }
+  });
+
+  render();
+})();
+</script>
+</body></html>
