@@ -42,6 +42,10 @@
   .head-title { font-size: .875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head-title .dim, .dim { color: var(--dim); font-weight: 400; }
   .head-sub { font-size: .75rem; color: var(--dim); margin-top: .125rem; }
+  @media (max-width: 639px) {
+    .head-dim, .edit-suffix { display: none; }
+    .head-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
   .head-actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
   .pill { display: none; align-items: center; gap: .375rem; background: var(--surface2); border-radius: 999px; padding: .25rem .625rem; font-size: .75rem; }
   .pill .dot { width: .5rem; height: .5rem; border-radius: 999px; background: var(--ok); }
@@ -174,6 +178,22 @@
   .table-open { margin-top: .5rem; display: grid; gap: .75rem; }
   .table-open h4 { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 0; }
   .history { list-style: none; margin: .25rem 0 0; padding: 0; font-size: 11px; color: var(--dim); display: grid; gap: .125rem; }
+  /* nome do usuário */
+  .name-overlay {
+    position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+    padding: 1rem; padding-bottom: calc(1rem + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: rgba(0,0,0,.45);
+  }
+  .name-card { width: 100%; max-width: 26rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; padding: 1.25rem; box-shadow: 0 20px 40px rgba(0,0,0,.3); }
+  .name-card h2 { font-size: 1.125rem; margin: 0; }
+  .name-card p { font-size: .875rem; line-height: 1.6; color: var(--dim); margin: .5rem 0 0; }
+  .name-card label { display: block; font-size: .75rem; font-weight: 600; margin-top: 1rem; }
+  .name-card input {
+    width: 100%; margin-top: .375rem; padding: .625rem .75rem; font: inherit; font-size: 1rem;
+    border: 1px solid var(--border); border-radius: .5rem; background: var(--bg); color: var(--text);
+  }
+  .name-card input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .name-error { color: var(--err); font-size: .75rem; margin-top: .5rem; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -2836,15 +2856,64 @@ print(spark.version)`;
   var TASKS = S.TASKS, TRACKS = S.TRACKS;
   var TOTAL_XP = TASKS.reduce(function (a, t) { return a + t.xp; }, 0);
   var STORAGE_KEY = "simulador-spark-pyspark-v1";
+  var NAME_KEY = "simulador-spark-pyspark-usuario-v1";
   var cellSeq = 100;
   function newCellId() { return "c" + (++cellSeq) + "-" + Date.now().toString(36); }
+
+  // Nome de quem está usando: salvo no navegador da pessoa, separado do
+  // progresso para o reset não apagar. Sem nome salvo, pergunta na abertura.
+  function loadName() {
+    try {
+      var raw = localStorage.getItem(NAME_KEY);
+      if (raw && raw.trim()) return raw.trim();
+    } catch (e) { /* sem storage: roda em memória */ }
+    return null;
+  }
+  var userName = loadName();
+  var editingName = false;
+  var nameDraft = userName || "Wesley";
+  var nameError = "";
+
+  function displayName() { return userName || "Wesley"; }
+  function firstName() { return displayName().split(/\s+/)[0]; }
+  function appName() {
+    var slug = displayName().toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return "loja-analytics" + (slug ? "-" + slug : "");
+  }
+  function welcomeCell() {
+    return "# Notebook de " + displayName() + " — lakehouse bronze/silver/gold\n" +
+      "# Execute a célula de setup abaixo e siga as tarefas na aba Tarefas.\n" +
+      "# Transformação é lazy: o job só roda numa action (show, count, write).";
+  }
+  function setupCell() {
+    return S.SETUP_CELL.replace('.appName("loja-analytics")', '.appName("' + appName() + '")');
+  }
+  // Propaga o nome para as células já existentes sem apagar o progresso.
+  function applyNameToCells() {
+    state.cells = state.cells.map(function (c) {
+      if (c.id === "welcome" && c.code.indexOf("# Notebook") === 0) {
+        var rest = c.code.split("\n").slice(1).join("\n");
+        return Object.assign({}, c, {
+          code: "# Notebook de " + displayName() + " — lakehouse bronze/silver/gold" + (rest ? "\n" + rest : "")
+        });
+      }
+      if (c.id === "setup") {
+        return Object.assign({}, c, {
+          code: c.code.replace(/\.appName\("loja-analytics[^"]*"\)/, '.appName("' + appName() + '")')
+        });
+      }
+      return c;
+    });
+  }
 
   function freshState() {
     return {
       v: 1,
       cells: [
-        { id: "welcome", code: S.WELCOME_CELL },
-        { id: "setup", code: S.SETUP_CELL },
+        { id: "welcome", code: welcomeCell() },
+        { id: "setup", code: setupCell() },
         { id: "scratch", code: "" }
       ],
       completed: [],
@@ -3012,7 +3081,7 @@ print(spark.version)`;
 
     var detail = "";
     if (allDone) {
-      detail += '<div class="card all-done"><h2>Todas as ' + TASKS.length + ' tarefas concluídas</h2>' +
+      detail += '<div class="card all-done"><h2>Parabéns, ' + esc(firstName()) + '! Todas as ' + TASKS.length + ' tarefas concluídas</h2>' +
         "<p>Agora o treino é livre: quebre algo de propósito no notebook, leia o erro e conserte. É assim que se aprende Spark de verdade.</p></div>";
     }
     if (task) {
@@ -3180,12 +3249,26 @@ print(spark.version)`;
       : tab === "cluster" ? clusterHtml()
       : dadosHtml();
 
+    var nameModal = (!userName || editingName)
+      ? '<div class="name-overlay"><div class="name-card" role="dialog" aria-modal="true" aria-labelledby="name-title">' +
+        '<h2 id="name-title">Qual é o seu nome?</h2>' +
+        "<p>Ele fica salvo neste navegador e aparece na saudação, no notebook e no nome do app Spark. Dá para trocar depois pelo botão de editar nome.</p>" +
+        '<form id="name-form"><label for="user-name-input">Seu nome</label>' +
+        '<input id="user-name-input" type="text" autocomplete="name" maxlength="60" value="' + esc(nameDraft) + '" placeholder="Ex.: Maria Silva" />' +
+        (nameError ? '<p role="alert" class="name-error">' + esc(nameError) + "</p>" : "") +
+        '<div class="btn-row"><button type="submit" class="btn primary">' + (userName ? "Salvar nome" : "Começar") + "</button>" +
+        (userName ? '<button type="button" class="btn" data-action="name-cancel">Cancelar</button>' : "") +
+        "</div></form></div></div>"
+      : "";
+
     document.getElementById("app").innerHTML =
       '<header class="top"><div class="wrap">' +
       '<div class="head-row"><div style="min-width:0">' +
-      '<p class="head-title mono" style="margin:0">loja-analytics <span class="dim">· Spark 3.5 · PySpark</span></p>' +
-      '<p class="head-sub">' + state.completed.length + "/" + TASKS.length + " tarefas · " + myXp + "/" + TOTAL_XP + " XP</p></div>" +
+      '<p class="head-title mono" style="margin:0">' + esc(appName()) + ' <span class="dim head-dim">· Spark 3.5 · PySpark</span></p>' +
+      '<p class="head-sub">Oi, ' + esc(firstName()) + "! · " + state.completed.length + "/" + TASKS.length + " tarefas · " + myXp + "/" + TOTAL_XP + " XP</p></div>" +
       '<div class="head-actions"><span class="pill"><span class="dot" aria-hidden="true"></span>cluster local[*]</span>' +
+      '<button type="button" class="btn small ghost-dim" data-action="edit-name" aria-label="Editar nome (' + esc(displayName()) + ')">' +
+      esc(firstName()) + ' <span aria-hidden="true">✎</span><span class="edit-suffix"> editar nome</span></button>' +
       resetHtml + "</div></div>" +
       '<div class="xpbar" role="progressbar" aria-valuenow="' + myXp + '" aria-valuemin="0" aria-valuemax="' + TOTAL_XP +
       '" aria-label="Progresso em XP"><div style="width:' + (TOTAL_XP ? (myXp / TOTAL_XP) * 100 : 0) + '%"></div></div>' +
@@ -3197,7 +3280,7 @@ print(spark.version)`;
       }).join("") + "</nav></div></header>" +
       (toast ? '<div role="status" class="toast">' + esc(toast) + "</div>" : "") +
       (saveError ? '<p role="alert" class="save-error wrap">' + esc(saveError) + "</p>" : "") +
-      '<main class="wrap">' + main + "</main>";
+      '<main class="wrap">' + main + "</main>" + nameModal;
 
     // textarea values via DOM (evita escape de código)
     state.cells.forEach(function (cell) {
@@ -3256,6 +3339,15 @@ print(spark.version)`;
       commit();
     }
     else if (action === "toggle-table") { openTables[id] = !openTables[id]; render(); }
+    else if (action === "edit-name") {
+      editingName = true;
+      nameDraft = displayName();
+      nameError = "";
+      render();
+      var input = document.getElementById("user-name-input");
+      if (input) { input.focus(); input.select(); }
+    }
+    else if (action === "name-cancel") { editingName = false; nameError = ""; render(); }
     else if (action === "reset-ask") { confirmReset = true; render(); }
     else if (action === "reset-cancel") { confirmReset = false; render(); }
     else if (action === "reset-confirm") {
@@ -3270,8 +3362,31 @@ print(spark.version)`;
     }
   });
 
+  document.addEventListener("submit", function (e) {
+    if (!e.target || e.target.id !== "name-form") return;
+    e.preventDefault();
+    var input = document.getElementById("user-name-input");
+    var name = (input ? input.value : "").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!name) {
+      nameError = "Digite um nome para continuar.";
+      render();
+      var again = document.getElementById("user-name-input");
+      if (again) again.focus();
+      return;
+    }
+    userName = name;
+    nameDraft = name;
+    nameError = "";
+    editingName = false;
+    try { localStorage.setItem(NAME_KEY, name); } catch (err) { /* fica em memória nesta sessão */ }
+    applyNameToCells();
+    showToast("Oi, " + firstName() + "! Nome salvo neste navegador.");
+    commit();
+  });
+
   document.addEventListener("input", function (e) {
     var el = e.target;
+    if (el && el.id === "user-name-input") { nameDraft = el.value; return; }
     if (!el.classList || !el.classList.contains("code") || !el.getAttribute("data-cell")) return;
     var id = el.getAttribute("data-cell");
     state.cells = state.cells.map(function (c) {
@@ -3281,6 +3396,12 @@ print(spark.version)`;
   });
 
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && editingName && userName) {
+      editingName = false;
+      nameError = "";
+      render();
+      return;
+    }
     var el = e.target;
     if (!el.classList || !el.classList.contains("code") || !el.getAttribute("data-cell")) return;
     var id = el.getAttribute("data-cell");
